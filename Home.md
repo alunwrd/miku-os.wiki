@@ -6,7 +6,7 @@
 
 **An experimental OS written in Rust.**
 
-![Version](https://img.shields.io/badge/version-0.1.0-57c5bb?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.1.1-57c5bb?style=for-the-badge)
 ![Language](https://img.shields.io/badge/language-Rust-orange?style=for-the-badge&logo=rust)
 ![Arch](https://img.shields.io/badge/arch-x86--64-blueviolet?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)
@@ -786,6 +786,6 @@ scheduler::current_pid() -> u64;
 
 <div align="center">
 
-*MikuOS v0.1.0 - Built with 🩵 in Rust*
+*MikuOS v0.1.1 - Built with 🩵 in Rust*
 
 </div>
