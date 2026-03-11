@@ -6,7 +6,7 @@
 
 **An experimental OS written in Rust.**
 
-![Version](https://img.shields.io/badge/version-0.1.1-57c5bb?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.1.2-57c5bb?style=for-the-badge)
 ![Language](https://img.shields.io/badge/language-Rust-orange?style=for-the-badge&logo=rust)
 ![Arch](https://img.shields.io/badge/arch-x86--64-blueviolet?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)
@@ -25,8 +25,9 @@
 | [Formatting](#formatting) | Formatting partitions with ext2/ext3/ext4 |
 | [Swap](#swap) | Setting up and using swap |
 | [Mounting Filesystems](#mounting-filesystems) | Mounting disks, multi-mount slots, switching |
+| [Unified Ext Commands](#unified-ext-commands) | Auto-version ext commands (recommended) |
 | [VFS Commands](#vfs-commands) | Core filesystem navigation and file operations |
-| [Ext2 Commands](#ext2-commands) | Direct Ext2 filesystem operations |
+| [Ext2 Commands](#ext2-commands) | Direct ext2 filesystem operations |
 | [Ext3 Commands](#ext3-commands) | Journaling and recovery |
 | [Ext4 Commands](#ext4-commands) | Extents, checksums, advanced features |
 | [Network Commands](#network-commands) | Networking: ping, fetch, traceroute, NTP, DHCP |
@@ -134,35 +135,35 @@ qemu-system-x86_64 \
 
 | Crate | Purpose |
 |---|---|
-| [`x86_64`](https://crates.io/crates/x86_64) | x86-64 hardware abstractions |
-| [`pic8259`](https://crates.io/crates/pic8259) | Chained 8259 PIC interrupt controller |
-| [`pc-keyboard`](https://crates.io/crates/pc-keyboard) | PS/2 keyboard scancode decoder |
-| [`spin`](https://crates.io/crates/spin) | `no_std` spinlock Mutex |
-| [`lazy_static`](https://crates.io/crates/lazy_static) | Lazy statics for `no_std` |
-| [`linked_list_allocator`](https://crates.io/crates/linked_list_allocator) | Heap allocator (256 KB) |
-| [`volatile`](https://crates.io/crates/volatile) | Volatile memory access |
-| [`noto-sans-mono-bitmap`](https://crates.io/crates/noto-sans-mono-bitmap) | Fallback bitmap font |
-| [`log`](https://crates.io/crates/log) | Logging facade |
+| `x86_64` | x86-64 hardware abstractions |
+| `pic8259` | Chained 8259 PIC interrupt controller |
+| `pc-keyboard` | PS/2 keyboard scancode decoder |
+| `spin` | `no_std` spinlock Mutex |
+| `lazy_static` | Lazy statics for `no_std` |
+| `linked_list_allocator` | Heap allocator |
+| `volatile` | Volatile memory access |
+| `noto-sans-mono-bitmap` | Fallback bitmap font |
+| `log` | Logging facade |
 
 ### Common Issues
 
 **`error: no such target: x86_64-unknown-none`**
--> `rustup target add x86_64-unknown-none`
+Run `rustup target add x86_64-unknown-none`
 
 **`can't find crate for 'core'`**
--> `rustup component add rust-src`
+Run `rustup component add rust-src`
 
-**`ext2mount` - no device found**
--> Make sure you passed `-drive file=disk.img,format=raw,if=ide`
+**`ext4mount` - no device found**
+Make sure you passed `-drive file=disk.img,format=raw,if=ide`
 
 **Keyboard not working in QEMU**
--> Click inside the QEMU window, or use `-display gtk`
+Click inside the QEMU window, or use `-display gtk`
 
 **No network in QEMU**
--> Make sure QEMU has network access. E1000 is detected automatically.
+Make sure QEMU has network access. E1000 is detected automatically.
 
 **Swap not working**
--> Make sure a second ATA drive is attached and `swapon` was called.
+Make sure a second ATA drive is attached and `swapon` was called.
 
 ---
 
@@ -172,7 +173,7 @@ qemu-system-x86_64 \
 
 ```
 Disk Setup
-  disk.img  ->  drive 1  (swap + ext4 root, like /dev/sda)
+  disk.img  ->  drive 1  (swap + ext4 root)
   data.img  ->  drive 3  (extra data storage, optional)
 
   disk.img size in MB (default 4096):
@@ -188,7 +189,7 @@ Disk Setup
 | Drive index | File | IDE bus | Purpose |
 |---|---|---|---|
 | **drive 1** | `disk.img` | `ide.0, unit=1` | swap + ext4 root |
-| **drive 3** | `data.img` | `ide.1, unit=1` | extra data *(optional)* |
+| **drive 3** | `data.img` | `ide.1, unit=1` | extra data (optional) |
 
 > Drive numbering: `ide.0 unit=0` = drive 0, `ide.0 unit=1` = drive 1, `ide.1 unit=0` = drive 2, `ide.1 unit=1` = drive 3.
 
@@ -196,14 +197,14 @@ Disk Setup
 
 ## GPT Partitioning
 
-MikuOS has a built-in GPT partition manager. Use `gpt` commands to inspect and modify partition tables.
+MikuOS has a built-in GPT partition manager.
 
 ### Commands
 
 | Command | Syntax | Description |
 |---|---|---|
 | `gpt` | `gpt <drive>` | Show partition table for a drive |
-| `gpt.init` | `gpt.init <drive>` | Initialize a new GPT on a drive *(destroys all data)* |
+| `gpt.init` | `gpt.init <drive>` | Initialize a new GPT on a drive (destroys all data) |
 | `gpt.add` | `gpt.add <drive> <type> <size_mb>` | Add a new partition |
 | `gpt.del` | `gpt.del <drive> <partition>` | Delete a partition |
 
@@ -214,24 +215,22 @@ MikuOS has a built-in GPT partition manager. Use `gpt` commands to inspect and m
 | `swap` | Linux Swap partition |
 | `fs` | Linux filesystem (ext2/3/4) |
 
-### Full Example - disk.img (drive 1)
+### Example
 
 ```bash
-gpt.init 1              # initialize GPT, wipes drive 1
-gpt.add 1 swap 256      # partition 1: swap, 256 MB
-gpt.add 1 fs 3072       # partition 2: ext4, 3072 MB
-gpt 1                   # verify the result
+gpt.init 1
+gpt.add 1 swap 256
+gpt.add 1 fs 3072
+gpt 1
 ```
 
 Expected output:
 ```
 GPT partition table -- disk 1
 Disk size: 8388608 sectors (4096 MB)
-First LBA: 34
-Last  LBA: 8388574
 
-[ 1]  Linux Swap    34-524321      256 MB   partition
-[ 2]  Linux FS      524322-6815777 3072 MB  partition
+[ 1]  Linux Swap    34-524321      256 MB
+[ 2]  Linux FS      524322-6815777 3072 MB
 ```
 
 > Partition numbers start at **1**.
@@ -251,28 +250,26 @@ After partitioning, format each partition before use.
 | `mkfs.ext4` | `mkfs.ext4 <drive> [partition]` | Format as ext4 (journal + extents) |
 | `mkswap` | `mkswap <drive> <partition>` | Format as swap |
 
-> If `partition` is omitted, the **entire drive** is formatted (no GPT needed).
+> If `partition` is omitted, the **entire drive** is formatted.
 
 ### Examples
 
 ```bash
-mkswap 1 1              # format partition 1 on drive 1 as swap
-mkfs.ext4 1 2           # format partition 2 on drive 1 as ext4
-mkfs.ext4 3             # format entire drive 3 as ext4 (no partitions)
+mkswap 1 1
+mkfs.ext4 1 2
+mkfs.ext4 3
 ```
 
 ---
 
 ## Swap
 
-Swap allows MikuOS to page out RAM to disk when physical memory is full.
-
 ### Setup
 
 ```bash
-mkswap 1 1              # format swap partition (only needed once)
-swapon 1 1              # enable swap from partition 1 on drive 1
-swapinfo                # verify swap is active
+mkswap 1 1
+swapon 1 1
+swapinfo
 ```
 
 ### Commands
@@ -286,15 +283,15 @@ swapinfo                # verify swap is active
 
 ### Notes
 
-- Swap data **persists** on disk - `mkswap` only needs to be run once per disk.
-- After reboot just run `swapon 1 1` again to re-enable.
-- `swapinfo` shows how many 4KB pages are in use.
+- Swap data persists on disk. `mkswap` only needs to be run once.
+- After reboot just run `swapon 1 1` again.
+- `swapinfo` shows how many 4 KB pages are in use.
 
 ---
 
 ## Mounting Filesystems
 
-MikuOS supports **2 simultaneous mount slots**. Each slot holds one mounted filesystem. All `ext2*` / `ext3*` / `ext4*` commands always operate on the **active slot**.
+MikuOS supports **2 simultaneous mount slots**. All ext commands operate on the **active slot**.
 
 ### Mount Commands
 
@@ -307,106 +304,50 @@ MikuOS supports **2 simultaneous mount slots**. Each slot holds one mounted file
 | `fs.select` | `fs.select <0\|1>` | Switch the active mount slot |
 | `fs.umount` | `fs.umount [0\|1]` | Unmount a slot (default: active slot) |
 
-### Mounting a Partition
+### Examples
 
 ```bash
 ext4mount 1 2           # mount partition 2 on drive 1
-                        # -> auto-assigned to next free slot
-                        # -> active slot switches to it
-```
-
-### Mounting a Whole Drive (no partitions)
-
-```bash
 ext4mount 3             # mount entire drive 3
-```
-
-### Auto-scan (legacy)
-
-```bash
-ext4mount               # scan all drives, mount first ext4 found
+ext4mount               # auto-scan all drives
 ```
 
 ### Multi-Mount Workflow
 
 ```bash
-# Mount disk.img (drive 1, partition 2) -> slot 0
-ext4mount 1 2
+ext4mount 1 2           # -> slot 0
+ext4mount 3             # -> slot 1
 
-# Mount data.img (drive 3, whole disk) -> slot 1
-ext4mount 3
-
-# See both mounts
 fs.list
+# [0] ext4 drive=1 lba=524322 free=773997/786432 (3022 MB)
+# [1] ext4 drive=3 lba=0      free=515791/524287 (2014 MB) <- active
+
+fs.select 0
+extls /
+
+fs.select 1
+extls /
 ```
-
-Output:
-```
-Mounted filesystems:
-  [0] ext4 drive=1 lba=524322 free=773997/786432 (3022 MB)
-  [1] ext4 drive=3 lba=0      free=515791/524287 (2014 MB) <- active
-```
-
-### Switching Between Mounts
-
-```bash
-fs.select 0             # switch to slot 0 (disk.img)
-ext4ls /                # lists files on disk.img
-
-fs.select 1             # switch to slot 1 (data.img)
-ext4ls /                # lists files on data.img
-```
-
-### Unmounting
-
-```bash
-fs.umount               # unmount active slot
-fs.umount 1             # unmount slot 1 specifically
-```
-
-> After unmounting, the active slot automatically switches to the other mounted slot if one exists.
 
 ### Complete First-Boot Setup
 
-This is the recommended sequence for a fresh disk setup:
-
 ```bash
-# -- drive 1: disk.img (swap + ext4) --
 gpt.init 1
 gpt.add 1 swap 256
 gpt.add 1 fs 3072
-gpt 1
 
 mkswap 1 1
 mkfs.ext4 1 2
 swapon 1 1
 ext4mount 1 2
 
-# verify
-fs.list
-ext4ls /
-ext4write /hello.txt "hello from disk1"
-ext4cat /hello.txt
-
-# -- drive 3: data.img (whole disk ext4) --
 mkfs.ext4 3
 ext4mount 3
 
-# verify both
 fs.list
-
-# work with data.img (slot 1, active)
-ext4write /data.txt "hello from data"
-ext4cat /data.txt
-
-# switch back to disk.img
-fs.select 0
-ext4cat /hello.txt
 ```
 
 ### After Reboot
-
-Formatting and `gpt.init` only need to be done **once**. After a reboot just run:
 
 ```bash
 swapon 1 1
@@ -416,29 +357,110 @@ ext4mount 3
 
 ---
 
-## VFS Commands
+## Unified Ext Commands
 
-> In-memory virtual filesystem. Files persist in RAM while the system is running.
+> These commands automatically detect the version of the mounted filesystem (ext2, ext3, or ext4) and call the correct implementation. Use these instead of version-specific commands.
+
+> All paths are resolved relative to the current working directory. You do not need to type absolute paths.
+
+### Mounting
 
 | Command | Syntax | Description |
 |---|---|---|
-| `ls` | `ls [path]` | List directory contents |
+| `ext2mount` | `ext2mount [drive] [partition]` | Mount ext2 |
+| `ext3mount` | `ext3mount [drive] [partition]` | Mount ext3 |
+| `ext4mount` | `ext4mount [drive] [partition]` | Mount ext4 |
+
+### File and Directory Operations
+
+| Command | Syntax | Description |
+|---|---|---|
+| `extls` | `extls [path]` | List directory contents |
+| `extcat` | `extcat <path>` | Show file contents |
+| `extstat` | `extstat <path>` | Show inode details |
+| `extinfo` | `extinfo` | Show superblock and filesystem info |
+| `extwrite` | `extwrite <path> <text>` | Write to file (overwrites) |
+| `extappend` | `extappend <path> <text>` | Append text to file |
+| `exttouch` | `exttouch <path>` | Create empty file |
+| `extmkdir` | `extmkdir <path>` | Create directory |
+| `extrm` | `extrm [-rf] <path>` | Delete file (or recursively with -rf) |
+| `extrmdir` | `extrmdir <path>` | Delete empty directory |
+| `extmv` | `extmv <path> <newname>` | Rename file |
+| `extcp` | `extcp <src> <dst>` | Copy file |
+| `extln -s` | `extln -s <target> <linkname>` | Create symbolic link |
+| `extlink` | `extlink <existing> <linkname>` | Create hard link |
+| `extchmod` | `extchmod <mode> <path>` | Change file permissions (octal) |
+| `extchown` | `extchown <uid> <gid> <path>` | Change file owner |
+
+### Inspection and Maintenance
+
+| Command | Syntax | Description |
+|---|---|---|
+| `extdu` | `extdu [path]` | Show disk usage |
+| `exttree` | `exttree [path]` | Show directory tree |
+| `extfsck` | `extfsck` | Check filesystem integrity |
+| `extcache` | `extcache` | Show block cache statistics |
+| `extcacheflush` | `extcacheflush` | Flush block cache to disk |
+| `extsync` | `extsync` | Flush all pending writes to disk |
+| `sync` | `sync` | Alias for `extsync` |
+
+### Usage Examples
+
+```bash
+ext4mount 1 2
+
+extls
+extmkdir mydir
+exttouch mydir/hello.txt
+extwrite mydir/hello.txt "hello world"
+extcat mydir/hello.txt
+extappend mydir/hello.txt " from mikuos"
+extcat mydir/hello.txt
+
+extcp mydir/hello.txt mydir/backup.txt
+extmv mydir/backup.txt mydir/renamed.txt
+extls mydir
+
+extchmod 0755 mydir/hello.txt
+extchown 1 1 mydir/hello.txt
+extstat mydir/hello.txt
+
+extrm mydir/renamed.txt
+extrmdir mydir
+
+extdu
+exttree
+extfsck
+sync
+```
+
+> Legacy version-specific commands (`ext2ls`, `ext3cat`, `ext4write`, etc.) are kept as aliases for backward compatibility but are no longer the recommended way to work with the filesystem.
+
+---
+
+## VFS Commands
+
+> In-memory virtual filesystem. Files persist in RAM while the system is running.
+> `ls` integrates ext disk content with VFS nodes in a single view. VFS-only nodes (proc, dev, mnt, ram files) are shown with tags `[vfs]` or `[ram]`.
+
+| Command | Syntax | Description |
+|---|---|---|
+| `ls` | `ls [path]` | List directory (ext disk + VFS combined) |
 | `cd` | `cd <path>` | Change current directory |
 | `pwd` | `pwd` | Print working directory |
-| `mkdir` | `mkdir <n>` | Create a new directory |
-| `touch` | `touch <n>` | Create an empty file |
+| `mkdir` | `mkdir <path>` | Create a directory in RAM |
+| `touch` | `touch <path>` | Create an empty file in RAM |
 | `cat` | `cat <file>` | Display file contents |
-| `write` | `write <file> <text>` | Write text to a file *(overwrites)* |
-| `stat` | `stat <path>` | Show inode / file metadata |
+| `write` | `write <file> <text>` | Write text to a RAM file (overwrites) |
+| `stat` | `stat <path>` | Show inode and file metadata |
 | `rm` | `rm <path>` | Remove a file |
-| `rm -rf` | `rm -rf <path>` | Recursively force-remove a directory |
-| `rmdir` | `rmdir <dir>` | Remove an empty directory |
-| `mv` | `mv <old> <new>` | Move or rename a file |
+| `rm -rf` | `rm -rf <path>` | Recursively remove a directory |
+| `rmdir` | `rmdir <dir>` | Remove directory (ext-aware: removes from disk too) |
+| `mv` | `mv <old> <new>` | Move or rename |
 | `ln -s` | `ln -s <target> <linkname>` | Create a symbolic link |
 | `ln` | `ln <existing> <newname>` | Create a hard link |
 | `readlink` | `readlink <path>` | Read the target of a symlink |
-| `chmod` | `chmod <mode> <path>` | Change file permissions *(octal)* |
-| `chown` | `chown <uid> <gid> <path>` | Change file owner |
+| `chmod` | `chmod <mode> <path>` | Change file permissions (octal) |
 | `df` | `df` | Show filesystem disk usage |
 | `echo` | `echo <text>` | Print text to the console |
 | `history` | `history` | Show last 16 commands |
@@ -450,45 +472,58 @@ ext4mount 3
 
 ## Ext2 Commands
 
+> Version-specific commands. Use [Unified Ext Commands](#unified-ext-commands) for day-to-day work.
 > Always run `ext2mount` before any `ext2*` command.
 
 | Command | Syntax | Description |
 |---|---|---|
 | `ext2mount` | `ext2mount [drive] [partition]` | Mount ext2 filesystem |
 | `ext2info` | `ext2info` | Show superblock and filesystem info |
-| `ext2ls` | `ext2ls [path]` | List directory on ext2 |
-| `ext2cat` | `ext2cat <path>` | Show file contents from ext2 |
-| `ext2stat` | `ext2stat <path>` | Show inode details on ext2 |
-| `ext2write` | `ext2write <path> <text>` | Write to a file on ext2 *(overwrites)* |
-| `ext2append` | `ext2append <path> <text>` | Append text to a file on ext2 |
-| `ext2mkdir` | `ext2mkdir <path>` | Create a directory on ext2 |
-| `ext2rm` | `ext2rm <path>` | Delete a file on ext2 |
-| `ext2rm -rf` | `ext2rm -rf <path>` | Recursively delete on ext2 |
-| `ext2rmdir` | `ext2rmdir <path>` | Delete an empty directory on ext2 |
-| `ext2mv` | `ext2mv <path> <newname>` | Rename a file on ext2 |
-| `ext2cp` | `ext2cp <src> <dst>` | Copy a file on ext2 |
-| `ext2ln -s` | `ext2ln -s <target> <linkname>` | Create a symbolic link on ext2 |
-| `ext2link` | `ext2link <existing> <linkname>` | Create a hard link on ext2 |
-| `ext2chmod` | `ext2chmod <mode> <path>` | Change file permissions on ext2 |
-| `ext2chown` | `ext2chown <uid> <gid> <path>` | Change file owner on ext2 |
-| `ext2du` | `ext2du [path]` | Show disk usage on ext2 |
-| `ext2tree` | `ext2tree [path]` | Show directory tree on ext2 |
+| `ext2ls` | `ext2ls [path]` | List directory |
+| `ext2cat` | `ext2cat <path>` | Show file contents |
+| `ext2stat` | `ext2stat <path>` | Show inode details |
+| `ext2write` | `ext2write <path> <text>` | Write to file (overwrites) |
+| `ext2append` | `ext2append <path> <text>` | Append text to file |
+| `ext2touch` | `ext2touch <path>` | Create empty file |
+| `ext2mkdir` | `ext2mkdir <path>` | Create directory |
+| `ext2rm` | `ext2rm <path>` | Delete file |
+| `ext2rm -rf` | `ext2rm -rf <path>` | Recursively delete |
+| `ext2rmdir` | `ext2rmdir <path>` | Delete empty directory |
+| `ext2mv` | `ext2mv <path> <newname>` | Rename file |
+| `ext2cp` | `ext2cp <src> <dst>` | Copy file |
+| `ext2ln -s` | `ext2ln -s <target> <linkname>` | Create symbolic link |
+| `ext2link` | `ext2link <existing> <linkname>` | Create hard link |
+| `ext2chmod` | `ext2chmod <mode> <path>` | Change file permissions |
+| `ext2chown` | `ext2chown <uid> <gid> <path>` | Change file owner |
+| `ext2du` | `ext2du [path]` | Show disk usage |
+| `ext2tree` | `ext2tree [path]` | Show directory tree |
 | `ext2fsck` | `ext2fsck` | Check filesystem integrity |
 | `ext2cache` | `ext2cache` | Show block cache statistics |
-| `ext2cacheflush` | `ext2cacheflush` | Flush the block cache to disk |
+| `ext2cacheflush` | `ext2cacheflush` | Flush block cache to disk |
 
 ---
 
 ## Ext3 Commands
 
-> Ext3 adds journaling on top of Ext2. Use `ext3mkjournal` to upgrade an existing Ext2 filesystem.
+> Ext3 adds journaling on top of ext2. Use `ext3mkjournal` to upgrade an existing ext2 filesystem.
 
 | Command | Syntax | Description |
 |---|---|---|
-| `ext3mkjournal` | `ext3mkjournal` | Create a journal *(convert ext2 -> ext3)* |
+| `ext3mount` | `ext3mount [drive] [partition]` | Mount ext3 filesystem |
+| `ext3ls` | `ext3ls [path]` | List directory |
+| `ext3cat` | `ext3cat <path>` | Show file contents |
+| `ext3stat` | `ext3stat <path>` | Show inode details |
+| `ext3write` | `ext3write <path> <text>` | Write to file |
+| `ext3append` | `ext3append <path> <text>` | Append text to file |
+| `ext3mkdir` | `ext3mkdir <path>` | Create directory |
+| `ext3rm` | `ext3rm <path>` | Delete file |
+| `ext3rmdir` | `ext3rmdir <path>` | Delete empty directory |
+| `ext3tree` | `ext3tree [path]` | Show directory tree |
+| `ext3du` | `ext3du [path]` | Show disk usage |
+| `ext3mkjournal` | `ext3mkjournal` | Create journal (convert ext2 to ext3) |
 | `ext3info` | `ext3info` | Show journal metadata and status |
 | `ext3journal` | `ext3journal` | Show journal transactions |
-| `ext3recover` | `ext3recover` | Replay the journal *(crash recovery)* |
+| `ext3recover` | `ext3recover` | Replay the journal (crash recovery) |
 | `ext3clean` | `ext3clean` | Mark the journal as clean |
 
 ---
@@ -499,10 +534,24 @@ ext4mount 3
 
 | Command | Syntax | Description |
 |---|---|---|
+| `ext4mount` | `ext4mount [drive] [partition]` | Mount ext4 filesystem |
+| `ext4ls` | `ext4ls [path]` | List directory |
+| `ext4cat` | `ext4cat <path>` | Show file contents |
+| `ext4stat` | `ext4stat <path>` | Show inode details |
+| `ext4write` | `ext4write <path> <text>` | Write to file |
+| `ext4append` | `ext4append <path> <text>` | Append text to file |
+| `ext4mkdir` | `ext4mkdir <path>` | Create directory |
+| `ext4rm` | `ext4rm <path>` | Delete file |
+| `ext4rmdir` | `ext4rmdir <path>` | Delete empty directory |
+| `ext4cp` | `ext4cp <src> <dst>` | Copy file |
+| `ext4tree` | `ext4tree [path]` | Show directory tree |
+| `ext4du` | `ext4du [path]` | Show disk usage |
+| `ext4fsck` | `ext4fsck` | Check filesystem integrity |
+| `ext4sync` | `ext4sync` | Flush pending writes to disk |
 | `ext4info` | `ext4info` | Show ext4 feature flags and checksum status |
-| `ext4extents` | `ext4extents` | Enable extent tree feature on the filesystem |
+| `ext4extents` | `ext4extents` | Enable extent tree feature |
 | `ext4checksums` | `ext4checksums` | Verify superblock, group desc, and inode checksums |
-| `ext4extinfo` | `ext4extinfo <path>` | Show extent tree info for a specific file |
+| `ext4extinfo` | `ext4extinfo <path>` | Show extent tree info for a file |
 
 ---
 
@@ -522,7 +571,7 @@ ext4mount 3
 | Command | Syntax | Description |
 |---|---|---|
 | `ping` | `ping <host or ip> [count]` | Send ICMP echo requests |
-| `traceroute` | `traceroute <host or ip>` | Trace route to host (ICMP TTL probing) |
+| `traceroute` | `traceroute <host or ip>` | Trace route to host |
 | `tr` | `tr <host or ip>` | Alias for `traceroute` |
 
 ```bash
@@ -535,12 +584,14 @@ traceroute google.com
 
 | Command | Syntax | Description |
 |---|---|---|
-| `fetch` | `fetch <host or url> [port]` | Fetch a URL over HTTP or HTTPS (TLS 1.2) |
+| `fetch` | `fetch <host or url> [port]` | Fetch a URL over HTTP or HTTPS (TLS 1.3) |
+| `wget` | `wget <url> [-O <file>]` | Download a file |
+| `curl` | `curl <url> [-X method] [-d data] [-o file] [-I]` | HTTP client |
 
 ```bash
-fetch google.com 443
-fetch http://example.com
 fetch https://example.com
+wget https://example.com/file.txt -O /file.txt
+curl https://example.com -X GET
 ```
 
 ### Time
@@ -615,10 +666,15 @@ write /dev/null garbage
 
 | Command | Aliases | Description |
 |---|---|---|
-| `info` | - | Show OS version, uptime, VNode and heap stats |
-| `heap` | - | Show detailed heap allocator statistics |
-| `meminfo` | - | Show physical memory usage (PMM stats) |
-| `history` | - | Show last 16 executed commands |
+| `info` | | Show OS version, uptime, VNode and heap stats |
+| `heap` | | Show detailed heap allocator statistics |
+| `meminfo` | | Show physical memory usage (PMM stats) |
+| `ps` | | Show running processes |
+| `top` | | Show process CPU usage |
+| `kill` | | `kill <pid>` - terminate a process |
+| `nice` | | `nice <pid> <priority>` - change process priority |
+| `affinity` | | `affinity <pid> <cpu>` - set CPU affinity |
+| `history` | | Show last 16 executed commands |
 | `reboot` | `restart` | Restart the system |
 | `poweroff` | `shutdown`, `halt` | Shut down the system |
 
@@ -642,7 +698,7 @@ MikuOS uses a bitmap-based frame allocator supporting up to 4M frames (16 GB RAM
 |---|---|
 | Pool size | 64 frames (256 KB) |
 | Refill source | Normal PMM |
-| Refill trigger | Timer ISR every ~250ms |
+| Refill trigger | Timer ISR every 250 Hz |
 
 ```
 alloc_frame()           - normal alloc from PMM bitmap
@@ -659,8 +715,8 @@ free_frames(phys, n)    - return n frames to PMM
 | Feature | Description |
 |---|---|
 | Page table depth | 4 levels: PML4 -> PDP -> PD -> PT |
-| HHDM | Higher Half Direct Map for physical memory access from kernel |
-| Swap PTE | PRESENT=0 pages with SWAP_MARKER encode the swap slot number |
+| HHDM | Higher Half Direct Map (`0xFFFF800000000000`) |
+| Swap PTE | PRESENT=0 pages with SWAP_MARKER encode the swap slot |
 
 ### Swap
 
@@ -683,7 +739,7 @@ Page fault (PRESENT=0) -> check PTE for SWAP_MARKER bit
 
 ```
 evict_one():
-  1. pick_victim()           - two-pass clock sweep
+  1. pick_victim()           - two-pass clock sweep (age >= 3 first)
   2. swap_out_internal()     - write page to ATA disk
   3. vmm::mark_swapped()     - encode swap slot in PTE
   4. swap_map::untrack()     - remove from reverse map
@@ -704,9 +760,11 @@ bits 12..  = swap slot number
 
 | Parameter | Value |
 |---|---|
-| Max processes | 16 |
-| Stack per process | 16 KB |
-| Time slice | ~200ms (20 PIT ticks) |
+| Type | CFS (Completely Fair Scheduler), preemptive |
+| Max processes | 4096 |
+| Stack per process | 512 KB |
+| Timer frequency | 250 Hz (PIT) |
+| CPU window | 250 ticks (1 second) |
 
 ### Process States
 
@@ -715,7 +773,12 @@ bits 12..  = swap slot number
 | `Ready` | Waiting to be scheduled |
 | `Running` | Currently executing |
 | `Sleeping` | Waiting for N ticks to pass |
+| `Blocked` | Blocked on a resource |
 | `Dead` | Finished, slot can be reused |
+
+### Implementation Notes
+
+Context switch is implemented in naked asm. `schedule_from_isr` acquires zero mutexes - the ISR uses atomics only.
 
 ### Scheduler API
 
@@ -731,6 +794,8 @@ scheduler::current_pid() -> u64;
 
 ## Syscall Interface
 
+Implemented via `SYSCALL/SYSRET` (MSR-based). Uses `swapgs` for stack switching in a naked asm handler.
+
 ### Calling Convention
 
 | Register | Role |
@@ -739,17 +804,17 @@ scheduler::current_pid() -> u64;
 | `rbx` | Argument 1 |
 | `rcx` | Argument 2 |
 | `r10` | Argument 3 |
-| `rax` *(return)* | Return value (`u64::MAX` = error) |
+| `rax` (return) | Return value (`u64::MAX` = error) |
 
 ### Syscall Table
 
 | Nr | Name | Arguments | Description |
 |---|---|---|---|
-| `0` | `sys_write` | fd, buf_ptr, len | Write to stdout/stderr |
-| `1` | `sys_read` | fd, buf_ptr, len | Read from stdin |
-| `2` | `sys_exit` | - | Terminate current process |
+| `0` | `sys_write` | fd, buf_ptr, len | Write to stdout/stderr (fd 1/2), up to 4096 bytes |
+| `1` | `sys_read` | fd, buf_ptr, len | Read from stdin (stub) |
+| `2` | `sys_exit` | | Terminate current process + yield |
 | `3` | `sys_sleep` | ticks | Sleep for N timer ticks |
-| `4` | `sys_getpid` | - | Return PID of current process |
+| `4` | `sys_getpid` | | Return PID of current process |
 
 ---
 
@@ -781,11 +846,12 @@ scheduler::current_pid() -> u64;
 | `[vfs]` | VFS | `[vfs] mounted tmpfs at /` |
 | `[gpt]` | GPT | `[gpt] init: 8388607 sectors` |
 | `[timing]` | Perf | `[timing] ext4write disk=12ms` |
+| `[io]` | ATA I/O | `[io] ata_commands=4` |
 
 ---
 
 <div align="center">
 
-*MikuOS v0.1.1 - Built with 🩵 in Rust*
+*MikuOS v0.1.2 - Built with love in Rust*
 
 </div>
