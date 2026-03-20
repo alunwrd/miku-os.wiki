@@ -6,7 +6,7 @@
 
 **An experimental OS written in Rust.**
 
-![Version](https://img.shields.io/badge/version-0.1.3-57c5bb?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.1.4-57c5bb?style=for-the-badge)
 ![Language](https://img.shields.io/badge/language-Rust-orange?style=for-the-badge&logo=rust)
 ![Arch](https://img.shields.io/badge/arch-x86--64-blueviolet?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)
@@ -129,7 +129,7 @@ qemu-system-x86_64 \
     -net nic,model=e1000 -net user
 ```
 
-> `-serial stdio` shows kernel boot logs: `[kern]`, `[int]`, `[ext2]`, `[net]`, `[pmm]`, `[swap]`, etc.
+> `-serial stdio` shows kernel boot logs: `[kern]`, `[int]`, `[ext3]`, `[net]`, `[heap]`, `[swap]`, etc.
 
 ### Cargo Dependencies
 
@@ -144,6 +144,7 @@ qemu-system-x86_64 \
 | `volatile` | Volatile memory access |
 | `noto-sans-mono-bitmap` | Fallback bitmap font |
 | `log` | Logging facade |
+| `fontdue` *(build)* | JetBrains Mono rasterization at build time |
 
 ### Common Issues
 
@@ -248,6 +249,7 @@ After partitioning, format each partition before use.
 | `mkfs.ext2` | `mkfs.ext2 <drive> [partition]` | Format as ext2 |
 | `mkfs.ext3` | `mkfs.ext3 <drive> [partition]` | Format as ext3 (with journal) |
 | `mkfs.ext4` | `mkfs.ext4 <drive> [partition]` | Format as ext4 (journal + extents) |
+| `mkfs.dry` | `mkfs.dry <drive> <ext2\|ext3\|ext4>` | Dry-run format (no writes, shows layout) |
 | `mkswap` | `mkswap <drive> <partition>` | Format as swap |
 
 > If `partition` is omitted, the **entire drive** is formatted.
@@ -277,7 +279,10 @@ swapinfo
 | Command | Syntax | Description |
 |---|---|---|
 | `mkswap` | `mkswap <drive> <partition>` | Format a partition as swap |
-| `swapon` | `swapon <drive> <partition>` | Activate swap |
+| `mkswap.raw` | `mkswap.raw <drive> <lba> <mb>` | Format swap at a raw LBA offset |
+| `swapon` | `swapon <drive> <partition>` | Activate swap on a partition |
+| `swapon.raw` | `swapon.raw <drive> <lba> <sectors>` | Activate swap at a raw LBA offset |
+| `swapon.auto` | `swapon.auto` | Scan all drives and activate swap automatically |
 | `swapoff` | `swapoff` | Deactivate swap |
 | `swapinfo` | `swapinfo` | Show swap usage: total / used / free pages |
 
@@ -564,7 +569,13 @@ sync
 | Command | Syntax | Description |
 |---|---|---|
 | `dhcp` | `dhcp` | Request IP address via DHCP |
-| `net` | `net [info]` | Show network adapter info: MAC, IP, gateway, DNS |
+| `net` | `net [status]` | Show network adapter info: driver, link, MAC, IP, gateway, DNS, tx/rx counters |
+| `net poll` | `net poll` | Receive and process pending packets |
+| `net pci` | `net pci` | List detected PCI network cards |
+| `net arp` | `net arp` | Show ARP table |
+| `net dns` | `net dns [<ip>]` | Show or set DNS server |
+| `net ip` | `net ip <ip> <gw> <mask>` | Set IP address manually |
+| `net send` | `net send <ip> <port> <msg>` | Send a UDP packet |
 
 ### Diagnostics
 
@@ -666,17 +677,21 @@ write /dev/null garbage
 
 | Command | Aliases | Description |
 |---|---|---|
-| `info` | | Show OS version, uptime, VNode and heap stats |
+| `info` | | Show OS version, uptime, VNode, heap and RAM stats |
 | `heap` | | Show detailed heap allocator statistics |
-| `meminfo` | | Show physical memory usage (PMM stats) |
-| `ps` | | Show running processes |
-| `top` | | Show process CPU usage |
+| `memmap` | | Show physical memory map from GRUB (base, length, type) |
+| `ps` | | Show running processes with CPU%, stack usage, context switches |
+| `top` | | Live process monitor sorted by CPU usage (Ctrl+C to exit) |
 | `kill` | | `kill <pid>` - terminate a process |
-| `nice` | | `nice <pid> <priority>` - change process priority |
-| `affinity` | | `affinity <pid> <cpu>` - set CPU affinity |
+| `nice` | | `nice <pid> <priority>` - change process priority (1-20) |
+| `affinity` | | `affinity <pid> <mask>` - set CPU affinity bitmask |
+| `swaptest` | | Allocate pages, swap them out and verify correctness |
+| `ldconfig` | | Rebuild the shared library cache |
+| `ldd` | | `ldd <path>` - show shared library dependencies of an ELF binary |
+| `exec` | | `exec <path> [args...]` - load and run an ELF binary |
 | `history` | | Show last 16 executed commands |
-| `reboot` | `restart` | Restart the system |
-| `poweroff` | `shutdown`, `halt` | Shut down the system |
+| `reboot` | `restart` | Restart the system (flushes filesystem before reboot) |
+| `poweroff` | `shutdown`, `halt` | Shut down the system (flushes filesystem before poweroff) |
 
 ---
 
@@ -794,27 +809,39 @@ scheduler::current_pid() -> u64;
 
 ## Syscall Interface
 
-Implemented via `SYSCALL/SYSRET` (MSR-based). Uses `swapgs` for stack switching in a naked asm handler.
+Implemented via `SYSCALL/SYSRET` (MSR-based). Uses `swapgs` for kernel stack switching in a naked asm handler.
 
 ### Calling Convention
 
 | Register | Role |
 |---|---|
 | `rax` | Syscall number |
-| `rbx` | Argument 1 |
-| `rcx` | Argument 2 |
-| `r10` | Argument 3 |
-| `rax` (return) | Return value (`u64::MAX` = error) |
+| `rdi` | Argument 1 |
+| `rsi` | Argument 2 |
+| `rdx` | Argument 3 |
+| `r10` | Argument 4 |
+| `rax` (return) | Return value (negative value = error code) |
 
 ### Syscall Table
 
 | Nr | Name | Arguments | Description |
 |---|---|---|---|
-| `0` | `sys_write` | fd, buf_ptr, len | Write to stdout/stderr (fd 1/2), up to 4096 bytes |
-| `1` | `sys_read` | fd, buf_ptr, len | Read from stdin (stub) |
-| `2` | `sys_exit` | | Terminate current process + yield |
-| `3` | `sys_sleep` | ticks | Sleep for N timer ticks |
-| `4` | `sys_getpid` | | Return PID of current process |
+| `0` | `sys_exit` | | Terminate current process and yield |
+| `1` | `sys_write` | fd, buf_ptr, len | Write to stdout/stderr (fd 1/2), up to 65536 bytes |
+| `2` | `sys_read` | fd, buf_ptr, len | Read from stdin (fd 0) or open file descriptor |
+| `3` | `sys_mmap` | addr, len, prot, flags | Map anonymous memory pages |
+| `4` | `sys_munmap` | addr, len | Unmap previously mapped pages |
+| `5` | `sys_mprotect` | addr, len, prot | Change page protection flags |
+| `6` | `sys_brk` | addr | Set program break (heap end) |
+| `7` | `sys_getpid` | | Return PID of current process |
+| `8` | `sys_getcwd` | buf, size | Write "/" into buf (stub) |
+| `9` | `sys_set_tls` | addr | Set FS base register (TLS pointer) |
+| `10` | `sys_get_tls` | | Read FS base register |
+| `11` | `sys_open` | path_ptr, path_len | Open a file, returns fd |
+| `12` | `sys_close` | fd | Close a file descriptor |
+| `13` | `sys_seek` | fd, offset | Set read offset for a file descriptor |
+| `14` | `sys_fsize` | fd | Return file size in bytes |
+| `15` | `sys_map_lib` | name_ptr, name_len | Map a shared library into process address space |
 
 ---
 
@@ -833,25 +860,32 @@ Implemented via `SYSCALL/SYSRET` (MSR-based). Uses `swapgs` for stack switching 
 
 | Tag | Module | Example |
 |---|---|---|
-| `[kern]` | Boot / main | `[kern] MikuOS booting...` |
-| `[pmm]` | Physical memory | `[pmm] added region: base=0x100000 size=127MB` |
-| `[gdt]` | GDT/TSS | `[gdt] loaded: kernel_cs=0x8 user_cs=0x23` |
-| `[int]` | Interrupts | `[int] page fault at 0xdeadbeef` |
-| `[swap]` | Swap | `[swap] evicted virt=0x... slot=3` |
+| `[kern]` | Boot / main | `[kern] poweroff` |
+| `[boot]` | Boot steps | `[boot] ok  gdt` |
+| `[heap]` | Heap allocator | `[heap] 32768 KB initialized` |
+| `[gdt]` | GDT/TSS | `[gdt] IST page_fault configured` |
+| `[int]` | Interrupts | `[int] loading idt` |
+| `[sched]` | Scheduler | `[sched] spawn pid=2 name=shell` |
+| `[swap]` | Swap I/O | `[swap] swap_out: phys=0x... -> slot=3` |
+| `[swap_map]` | Swap eviction | `[swap_map] evicted virt=0x... slot=3 phys=0x...` |
 | `[mkfs]` | Formatter | `[mkfs] done: 786432 blks 32 grps` |
 | `[miku_extfs]` | Filesystem | `[miku_extfs] slot 0 drive 1 lba=524322 - found!` |
-| `[ext3]` | Journal | `[ext3] recovery: replayed 4 blocks` |
-| `[net]` | Network | `[net] e1000 detected, MAC=...` |
-| `[syscall]` | Syscall init | `[syscall] syscall/sysret ready` |
-| `[vfs]` | VFS | `[vfs] mounted tmpfs at /` |
+| `[ext3]` | Journal | `[ext3] recovery done: replayed=4 blocks` |
+| `[net]` | Network | `[net] init: e1000 ok` |
+| `[e1000]` | E1000 driver | `[e1000] init: done` |
+| `[syscall]` | Syscall init | `[syscall] MikuOS native table ready` |
+| `[vfs]` | VFS | `[vfs] init done` |
 | `[gpt]` | GPT | `[gpt] init: 8388607 sectors` |
 | `[timing]` | Perf | `[timing] ext4write disk=12ms` |
 | `[io]` | ATA I/O | `[io] ata_commands=4` |
+| `[pdflush]` | Periodic sync | `[pdflush] synced 8 dirty blocks` |
+| `[mmap]` | Memory mapping | `[mmap] ...` |
+| `[dynlink]` | Dynamic linker | `[dynlink] ...` |
 
 ---
 
 <div align="center">
 
-*MikuOS v0.1.3 - Built with love in Rust*
+*MikuOS v0.1.4 - Built with love in Rust*
 
 </div>
