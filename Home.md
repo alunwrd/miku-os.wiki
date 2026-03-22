@@ -6,7 +6,7 @@
 
 **An experimental OS written in Rust.**
 
-![Version](https://img.shields.io/badge/version-0.1.4-57c5bb?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.1.5-57c5bb?style=for-the-badge)
 ![Language](https://img.shields.io/badge/language-Rust-orange?style=for-the-badge&logo=rust)
 ![Arch](https://img.shields.io/badge/arch-x86--64-blueviolet?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)
@@ -1038,6 +1038,6 @@ See [MIKUOS_ABI.md](docs/MIKUOS_ABI.md) for complete syscall ABI, all 79 functio
 
 <div align="center">
 
-*MikuOS v0.1.4 - Built with love in Rust*
+*MikuOS v0.1.5 - Built with love in Rust*
 
 </div>
