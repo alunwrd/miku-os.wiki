@@ -1,4 +1,47 @@
-<div align="center">
+<html><head></head><body>&lt;div align="center"&gt;
+&lt;img src="https://raw.githubusercontent.com/altushkaso2/miku-os/main/docs/miku.png" width="220" alt="Miku Logo"&gt;
+<h1>MikuOS Wiki</h1>
+<p><strong>An experimental OS written in Rust.</strong></p>
+<p><img src="https://img.shields.io/badge/version-0.1.4-57c5bb?style=for-the-badge" alt="Version">
+<img src="https://img.shields.io/badge/language-Rust-orange?style=for-the-badge&amp;logo=rust" alt="Language">
+<img src="https://img.shields.io/badge/arch-x86--64-blueviolet?style=for-the-badge" alt="Arch">
+<img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="License"></p>
+&lt;/div&gt;
+<hr>
+<h2>Table of Contents</h2>
+
+Section | Description
+-- | --
+Building | Dependencies, toolchain, how to build and run
+Disk Images | Disk setup and partitioning
+GPT Partitioning | Creating and managing GPT partition tables
+Formatting | Formatting partitions with ext2/ext3/ext4
+Swap | Setting up and using swap
+Mounting Filesystems | Mounting disks, multi-mount slots, switching
+Unified Ext Commands | Auto-version ext commands (recommended)
+VFS Commands | Core filesystem navigation and file operations
+Ext2 Commands | Direct ext2 filesystem operations
+Ext3 Commands | Journaling and recovery
+Ext4 Commands | Extents, checksums, advanced features
+Network Commands | Networking: ping, fetch, traceroute, NTP, DHCP
+/proc Filesystem | System info via virtual files
+/dev Filesystem | Device files
+Mount Commands | Mounting and unmounting filesystems
+System Commands | Power, memory, system info
+Memory Management | PMM, VMM, swap internals
+Scheduler | Preemptive multitasking internals
+Syscall Interface | Kernel syscall ABI
+libmiku.so | Standard library: 12 modules, 79 functions
+Userspace SDK | Rust/C SDK for building userspace programs
+Color Macros | Developer output macros
+Serial Output Tags | Boot log tag reference
+
+
+<hr>
+&lt;div align="center"&gt;
+<p><em>MikuOS v0.1.4 - Built with love in Rust</em></p>
+<p><em>79 libmiku functions | 18 syscalls | 71 tests passing</em></p>
+&lt;/div&gt;</body></html><div align="center">
 
 <img src="https://raw.githubusercontent.com/altushkaso2/miku-os/main/docs/miku.png" width="220" alt="Miku Logo">
 
@@ -19,27 +62,29 @@
 
 | Section | Description |
 |---|---|
-| [Building](#building) | Dependencies, toolchain, how to build and run |
-| [Disk Images](#disk-images) | Disk setup and partitioning |
-| [GPT Partitioning](#gpt-partitioning) | Creating and managing GPT partition tables |
-| [Formatting](#formatting) | Formatting partitions with ext2/ext3/ext4 |
-| [Swap](#swap) | Setting up and using swap |
-| [Mounting Filesystems](#mounting-filesystems) | Mounting disks, multi-mount slots, switching |
-| [Unified Ext Commands](#unified-ext-commands) | Auto-version ext commands (recommended) |
-| [VFS Commands](#vfs-commands) | Core filesystem navigation and file operations |
-| [Ext2 Commands](#ext2-commands) | Direct ext2 filesystem operations |
-| [Ext3 Commands](#ext3-commands) | Journaling and recovery |
-| [Ext4 Commands](#ext4-commands) | Extents, checksums, advanced features |
-| [Network Commands](#network-commands) | Networking: ping, fetch, traceroute, NTP, DHCP |
-| [/proc Filesystem](#proc-virtual-filesystem) | System info via virtual files |
-| [/dev Filesystem](#dev-virtual-filesystem) | Device files |
-| [Mount Commands](#mount-commands) | Mounting and unmounting filesystems |
-| [System Commands](#system-commands) | Power, memory, system info |
-| [Memory Management](#memory-management) | PMM, VMM, swap internals |
-| [Scheduler](#scheduler) | Preemptive multitasking internals |
-| [Syscall Interface](#syscall-interface) | Kernel syscall ABI |
-| [Color Macros](#color-macros) | Developer output macros |
-| [Serial Output Tags](#serial-output-tags) | Boot log tag reference |
+| [[Building](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#building)](#building) | Dependencies, toolchain, how to build and run |
+| [[Disk Images](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#disk-images)](#disk-images) | Disk setup and partitioning |
+| [[GPT Partitioning](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#gpt-partitioning)](#gpt-partitioning) | Creating and managing GPT partition tables |
+| [[Formatting](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#formatting)](#formatting) | Formatting partitions with ext2/ext3/ext4 |
+| [[Swap](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#swap)](#swap) | Setting up and using swap |
+| [[Mounting Filesystems](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#mounting-filesystems)](#mounting-filesystems) | Mounting disks, multi-mount slots, switching |
+| [[Unified Ext Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#unified-ext-commands)](#unified-ext-commands) | Auto-version ext commands (recommended) |
+| [[VFS Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#vfs-commands)](#vfs-commands) | Core filesystem navigation and file operations |
+| [[Ext2 Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#ext2-commands)](#ext2-commands) | Direct ext2 filesystem operations |
+| [[Ext3 Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#ext3-commands)](#ext3-commands) | Journaling and recovery |
+| [[Ext4 Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#ext4-commands)](#ext4-commands) | Extents, checksums, advanced features |
+| [[Network Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#network-commands)](#network-commands) | Networking: ping, fetch, traceroute, NTP, DHCP |
+| [[/proc Filesystem](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#proc-virtual-filesystem)](#proc-virtual-filesystem) | System info via virtual files |
+| [[/dev Filesystem](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#dev-virtual-filesystem)](#dev-virtual-filesystem) | Device files |
+| [[Mount Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#mount-commands)](#mount-commands) | Mounting and unmounting filesystems |
+| [[System Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#system-commands)](#system-commands) | Power, memory, system info |
+| [[Memory Management](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#memory-management)](#memory-management) | PMM, VMM, swap internals |
+| [[Scheduler](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#scheduler)](#scheduler) | Preemptive multitasking internals |
+| [[Syscall Interface](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#syscall-interface)](#syscall-interface) | Kernel syscall ABI |
+| [[libmiku.so](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#libmikuso-standard-library)](#libmikuso-standard-library) | Standard library: 12 modules, 79 functions |
+| [[Userspace SDK](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#userspace-sdk)](#userspace-sdk) | Rust/C SDK for building userspace programs |
+| [[Color Macros](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#color-macros)](#color-macros) | Developer output macros |
+| [[Serial Output Tags](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#serial-output-tags)](#serial-output-tags) | Boot log tag reference |
 
 ---
 
@@ -91,7 +136,7 @@ rustup component add rust-src llvm-tools-preview
 rustup target add x86_64-unknown-none
 ```
 
-### GRUB Bootloader
+### [GRUB](https://www.gnu.org/software/grub/) Bootloader
 
 MikuOS uses [GRUB](https://www.gnu.org/software/grub/) with a **Multiboot2** header.
 
@@ -104,10 +149,13 @@ cargo run
 
 The builder will:
 
-1. Compile the kernel (`cargo build`) targeting `x86_64-unknown-none`
-2. Assemble a bootable ISO with GRUB
-3. Ask for disk image sizes (first run only)
-4. Output `miku-os.iso` ready for QEMU
+1. Compile `ld-miku.so` (dynamic linker)
+2. Compile `libmiku.so` (standard library, 79 functions)
+3. Compile the kernel (`cargo build`) targeting `x86_64-unknown-none`
+4. Assemble a bootable ISO with GRUB
+5. Ask for disk image sizes (first run only)
+6. Output `miku-os.iso` ready for QEMU
+7. Optionally launch QEMU
 
 ### Run in QEMU
 
@@ -226,6 +274,7 @@ gpt 1
 ```
 
 Expected output:
+
 ```
 GPT partition table -- disk 1
 Disk size: 8388608 sectors (4096 MB)
@@ -366,7 +415,7 @@ ext4mount 3
 
 > These commands automatically detect the version of the mounted filesystem (ext2, ext3, or ext4) and call the correct implementation. Use these instead of version-specific commands.
 
-> All paths are resolved relative to the current working directory. You do not need to type absolute paths.
+> All paths are resolved relative to the current working directory. Absolute paths are not required.
 
 ### Mounting
 
@@ -388,7 +437,7 @@ ext4mount 3
 | `extappend` | `extappend <path> <text>` | Append text to file |
 | `exttouch` | `exttouch <path>` | Create empty file |
 | `extmkdir` | `extmkdir <path>` | Create directory |
-| `extrm` | `extrm [-rf] <path>` | Delete file (or recursively with -rf) |
+| `extrm` | `extrm [-rf] <path>` | Delete file (or recursively with `-rf`) |
 | `extrmdir` | `extrmdir <path>` | Delete empty directory |
 | `extmv` | `extmv <path> <newname>` | Rename file |
 | `extcp` | `extcp <src> <dst>` | Copy file |
@@ -477,7 +526,7 @@ sync
 
 ## Ext2 Commands
 
-> Version-specific commands. Use [Unified Ext Commands](#unified-ext-commands) for day-to-day work.
+> Version-specific commands. Use [[Unified Ext Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#unified-ext-commands)](#unified-ext-commands) for day-to-day work.
 > Always run `ext2mount` before any `ext2*` command.
 
 | Command | Syntax | Description |
@@ -733,6 +782,14 @@ free_frames(phys, n)    - return n frames to PMM
 | HHDM | Higher Half Direct Map (`0xFFFF800000000000`) |
 | Swap PTE | PRESENT=0 pages with SWAP_MARKER encode the swap slot |
 
+### mmap Subsystem
+
+| Parameter | Value |
+|---|---|
+| **Max VMAs** | 256 entries |
+| **MAP_FIXED** | Unmaps existing pages before mapping, removes overlapping VMAs |
+| **VMA validation** | Rollback on insert failure |
+
 ### Swap
 
 #### How Swap Works
@@ -767,6 +824,9 @@ evict_one():
 bit 0      = 0   (PRESENT=0, page not in RAM)
 bit 1      = 1   (SWAP_MARKER)
 bits 12..  = swap slot number
+
+is_swap_pte additionally verifies slot number != 0 to prevent false positives
+from stale PTE entries with WRITABLE bit set.
 ```
 
 ---
@@ -842,6 +902,135 @@ Implemented via `SYSCALL/SYSRET` (MSR-based). Uses `swapgs` for kernel stack swi
 | `13` | `sys_seek` | fd, offset | Set read offset for a file descriptor |
 | `14` | `sys_fsize` | fd | Return file size in bytes |
 | `15` | `sys_map_lib` | name_ptr, name_len | Map a shared library into process address space |
+| `16` | `sys_sleep` | ticks | Sleep for N ticks (~10ms/tick) |
+| `17` | `sys_uptime` | | Return ticks since boot |
+
+FD table is managed per-process (`BTreeMap<pid, ProcessFds>`).
+
+---
+
+## libmiku.so (Standard Library)
+
+libmiku is a C-compatible standard library for MikuOS userspace programs. Written in Rust, 12 modules, 79 exported functions. Embedded in the kernel via `include_bytes!`, loaded dynamically by `ld-miku`.
+
+### Module Structure
+
+```
+src/lib/libmiku/
+├── lib.rs       module declarations, entry, panic handler
+├── sys.rs       syscall primitives (sc0..sc4), constants
+├── proc.rs      exit, getpid, brk, mmap, munmap, tls
+├── io.rs        write, read, print, println, readline
+├── mem.rs       memset, memcpy, memmove, memcmp, bzero
+├── num.rs       itoa, utoa, atoi, print_int, print_hex
+├── string.rs    strlen, strcmp, strcpy, strtok, strtol...
+├── heap.rs      malloc, free, realloc, calloc
+├── file.rs      open, close, seek, fsize, read_file
+├── time.rs      sleep, sleep_ms, uptime, uptime_ms
+├── util.rs      abs, min, max, rand, assert, panic
+└── fmt.rs       printf, snprintf (asm trampolines)
+```
+
+### Function Summary (79 total)
+
+| Module | Functions |
+|---|---|
+| **io** | write, read, print, println, puts, putchar, getchar, readline, getline |
+| **string** | strlen, strcmp, strncmp, strcpy, strncpy, strcat, strncat, strchr, strrchr, strstr, strdup, toupper, tolower, isdigit, isalpha, isalnum, isspace, strtok, strpbrk, strspn, strcspn, strtol, strtoul, strlcpy, strlcat |
+| **num** | itoa, utoa, atoi, print_int, print_hex |
+| **mem** | memset, memcpy, memmove, memcmp, bzero |
+| **heap** | malloc, free, realloc, calloc |
+| **fmt** | printf, snprintf (supports %s %d %u %x %c %p %%) |
+| **file** | open, open_cstr, close, seek, fsize, read_file |
+| **time** | sleep, sleep_ms, uptime, uptime_ms |
+| **proc** | exit, getpid, getcwd, brk, mmap, munmap, mprotect, set_tls, get_tls, map_lib |
+| **util** | abs, min, max, clamp, swap, srand, rand, rand_range, assert_fail, panic |
+
+### Heap Implementation
+
+mmap-based slab allocator. Allocations under 32 KB are carved from a 128 KB slab. Allocations of 32 KB or larger get a dedicated mmap region, returned to the kernel via `munmap` on free.
+
+### printf Implementation
+
+`global_asm!` trampolines save `rsi`/`rdx`/`rcx`/`r8`/`r9` to a stack array, then call Rust `_impl` functions. No XMM registers used, no SSE alignment issues. `%d/%x/%u` are 32-bit (read as `i32`/`u32`).
+
+---
+
+## Userspace SDK
+
+MikuOS provides a Rust SDK for building userspace programs. C is also supported.
+
+### SDK Structure
+
+```
+src/lib/userspace/
+├── Cargo.toml              crate configuration
+├── build.rs                auto-generates stub libmiku.so
+├── build.sh                build + deploy script
+├── x86_64-miku-app.json    target specification
+└── src/
+    ├── miku.rs             extern bindings + safe Rust wrappers
+    ├── hello.rs            Hello World example
+    └── test_full.rs        71 tests
+```
+
+### Rust Program Template
+
+```rust
+#![no_std]
+#![no_main]
+
+#[path = "miku.rs"]
+mod miku;
+
+#[no_mangle]
+pub extern "C" fn _start_main() -> ! {
+    miku::println("Hello MikuOS!");
+    miku::exit(0);
+}
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! { miku::exit(1); }
+```
+
+Entry point is `_start_main` (not `_start`). `miku.rs` defines an asm trampoline `_start` that aligns the stack to 16 bytes before calling `_start_main`.
+
+### Building
+
+```bash
+cd src/lib/userspace
+./build.sh hello          # build + copy to data.img
+./build.sh test_full      # test suite (71 tests)
+./build.sh                # all binaries
+```
+
+### C Programs
+
+```bash
+gcc -shared -nostdlib -fPIC -Wl,-soname,libmiku.so -o libmiku.so miku_stub.c
+gcc -nostdlib -nostdinc -fno-builtin -fno-stack-protector \
+    -fno-pie -no-pie -ffreestanding -mno-red-zone \
+    -c app.c -o app.o
+ld app.o -o app --dynamic-linker=/lib/ld-miku.so libmiku.so --no-as-needed -e _start
+e2cp app ~/miku-os/miku-os/data.img:/
+```
+
+### Disk Setup for Userspace
+
+```bash
+# Create ext4 without 64bit (important for MikuOS driver compatibility)
+mkfs.ext4 -O ^64bit,^metadata_csum ~/miku-os/miku-os/data.img
+
+# Copy binary
+e2cp binary ~/miku-os/miku-os/data.img:/
+
+# List files
+e2ls ~/miku-os/miku-os/data.img:/
+```
+
+### Full ABI Documentation
+
+See [MIKUOS_ABI.md](docs/MIKUOS_ABI.md) for complete syscall ABI, all 79 function signatures, examples, and troubleshooting.
 
 ---
 
@@ -879,8 +1068,14 @@ Implemented via `SYSCALL/SYSRET` (MSR-based). Uses `swapgs` for kernel stack swi
 | `[timing]` | Perf | `[timing] ext4write disk=12ms` |
 | `[io]` | ATA I/O | `[io] ata_commands=4` |
 | `[pdflush]` | Periodic sync | `[pdflush] synced 8 dirty blocks` |
-| `[mmap]` | Memory mapping | `[mmap] ...` |
+| `[mmap]` | Memory mapping | `[mmap] 0x10004a000+0x10000 prot=3` |
 | `[dynlink]` | Dynamic linker | `[dynlink] ...` |
+| `[solib]` | Shared libraries | `[solib] mapped 'libmiku.so' at 0x100000000` |
+| `[ld-miku]` | Dynamic linker | `[ld-miku] shared: @ 0x4001c0` |
+| `[elf]` | ELF loader | `[elf] EXEC entry=0x4001c0 bias=0x0` |
+| `[exec]` | Process exec | `[exec] spawned pid=7 from 'hello'` |
+| `[vfs_read]` | File reader | `[vfs_read] read 14216 bytes from 'test_dynamic'` |
+| `[random]` | ASLR/RNG | `[random] RDRAND available` |
 
 ---
 
