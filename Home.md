@@ -1,47 +1,4 @@
-<html><head></head><body>&lt;div align="center"&gt;
-&lt;img src="https://raw.githubusercontent.com/altushkaso2/miku-os/main/docs/miku.png" width="220" alt="Miku Logo"&gt;
-<h1>MikuOS Wiki</h1>
-<p><strong>An experimental OS written in Rust.</strong></p>
-<p><img src="https://img.shields.io/badge/version-0.1.4-57c5bb?style=for-the-badge" alt="Version">
-<img src="https://img.shields.io/badge/language-Rust-orange?style=for-the-badge&amp;logo=rust" alt="Language">
-<img src="https://img.shields.io/badge/arch-x86--64-blueviolet?style=for-the-badge" alt="Arch">
-<img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="License"></p>
-&lt;/div&gt;
-<hr>
-<h2>Table of Contents</h2>
-
-Section | Description
--- | --
-Building | Dependencies, toolchain, how to build and run
-Disk Images | Disk setup and partitioning
-GPT Partitioning | Creating and managing GPT partition tables
-Formatting | Formatting partitions with ext2/ext3/ext4
-Swap | Setting up and using swap
-Mounting Filesystems | Mounting disks, multi-mount slots, switching
-Unified Ext Commands | Auto-version ext commands (recommended)
-VFS Commands | Core filesystem navigation and file operations
-Ext2 Commands | Direct ext2 filesystem operations
-Ext3 Commands | Journaling and recovery
-Ext4 Commands | Extents, checksums, advanced features
-Network Commands | Networking: ping, fetch, traceroute, NTP, DHCP
-/proc Filesystem | System info via virtual files
-/dev Filesystem | Device files
-Mount Commands | Mounting and unmounting filesystems
-System Commands | Power, memory, system info
-Memory Management | PMM, VMM, swap internals
-Scheduler | Preemptive multitasking internals
-Syscall Interface | Kernel syscall ABI
-libmiku.so | Standard library: 12 modules, 79 functions
-Userspace SDK | Rust/C SDK for building userspace programs
-Color Macros | Developer output macros
-Serial Output Tags | Boot log tag reference
-
-
-<hr>
-&lt;div align="center"&gt;
-<p><em>MikuOS v0.1.4 - Built with love in Rust</em></p>
-<p><em>79 libmiku functions | 18 syscalls | 71 tests passing</em></p>
-&lt;/div&gt;</body></html><div align="center">
+<div align="center">
 
 <img src="https://raw.githubusercontent.com/altushkaso2/miku-os/main/docs/miku.png" width="220" alt="Miku Logo">
 
@@ -62,29 +19,29 @@ Serial Output Tags | Boot log tag reference
 
 | Section | Description |
 |---|---|
-| [[Building](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#building)](#building) | Dependencies, toolchain, how to build and run |
-| [[Disk Images](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#disk-images)](#disk-images) | Disk setup and partitioning |
-| [[GPT Partitioning](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#gpt-partitioning)](#gpt-partitioning) | Creating and managing GPT partition tables |
-| [[Formatting](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#formatting)](#formatting) | Formatting partitions with ext2/ext3/ext4 |
-| [[Swap](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#swap)](#swap) | Setting up and using swap |
-| [[Mounting Filesystems](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#mounting-filesystems)](#mounting-filesystems) | Mounting disks, multi-mount slots, switching |
-| [[Unified Ext Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#unified-ext-commands)](#unified-ext-commands) | Auto-version ext commands (recommended) |
-| [[VFS Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#vfs-commands)](#vfs-commands) | Core filesystem navigation and file operations |
-| [[Ext2 Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#ext2-commands)](#ext2-commands) | Direct ext2 filesystem operations |
-| [[Ext3 Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#ext3-commands)](#ext3-commands) | Journaling and recovery |
-| [[Ext4 Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#ext4-commands)](#ext4-commands) | Extents, checksums, advanced features |
-| [[Network Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#network-commands)](#network-commands) | Networking: ping, fetch, traceroute, NTP, DHCP |
-| [[/proc Filesystem](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#proc-virtual-filesystem)](#proc-virtual-filesystem) | System info via virtual files |
-| [[/dev Filesystem](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#dev-virtual-filesystem)](#dev-virtual-filesystem) | Device files |
-| [[Mount Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#mount-commands)](#mount-commands) | Mounting and unmounting filesystems |
-| [[System Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#system-commands)](#system-commands) | Power, memory, system info |
-| [[Memory Management](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#memory-management)](#memory-management) | PMM, VMM, swap internals |
-| [[Scheduler](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#scheduler)](#scheduler) | Preemptive multitasking internals |
-| [[Syscall Interface](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#syscall-interface)](#syscall-interface) | Kernel syscall ABI |
-| [[libmiku.so](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#libmikuso-standard-library)](#libmikuso-standard-library) | Standard library: 12 modules, 79 functions |
-| [[Userspace SDK](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#userspace-sdk)](#userspace-sdk) | Rust/C SDK for building userspace programs |
-| [[Color Macros](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#color-macros)](#color-macros) | Developer output macros |
-| [[Serial Output Tags](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#serial-output-tags)](#serial-output-tags) | Boot log tag reference |
+| [Building](#building) | Dependencies, toolchain, how to build and run |
+| [Disk Images](#disk-images) | Disk setup and partitioning |
+| [GPT Partitioning](#gpt-partitioning) | Creating and managing GPT partition tables |
+| [Formatting](#formatting) | Formatting partitions with ext2/ext3/ext4 |
+| [Swap](#swap) | Setting up and using swap |
+| [Mounting Filesystems](#mounting-filesystems) | Mounting disks, multi-mount slots, switching |
+| [Unified Ext Commands](#unified-ext-commands) | Auto-version ext commands (recommended) |
+| [VFS Commands](#vfs-commands) | Core filesystem navigation and file operations |
+| [Ext2 Commands](#ext2-commands) | Direct ext2 filesystem operations |
+| [Ext3 Commands](#ext3-commands) | Journaling and recovery |
+| [Ext4 Commands](#ext4-commands) | Extents, checksums, advanced features |
+| [Network Commands](#network-commands) | Networking: ping, fetch, traceroute, NTP, DHCP |
+| [/proc Filesystem](#proc-virtual-filesystem) | System info via virtual files |
+| [/dev Filesystem](#dev-virtual-filesystem) | Device files |
+| [Mount Commands](#mount-commands) | Mounting and unmounting filesystems |
+| [System Commands](#system-commands) | Power, memory, system info |
+| [Memory Management](#memory-management) | PMM, VMM, swap internals |
+| [Scheduler](#scheduler) | Preemptive multitasking internals |
+| [Syscall Interface](#syscall-interface) | Kernel syscall ABI |
+| [libmiku.so](#libmikuso-standard-library) | Standard library: 12 modules, 79 functions |
+| [Userspace SDK](#userspace-sdk) | Rust/C SDK for building userspace programs |
+| [Color Macros](#color-macros) | Developer output macros |
+| [Serial Output Tags](#serial-output-tags) | Boot log tag reference |
 
 ---
 
@@ -136,7 +93,7 @@ rustup component add rust-src llvm-tools-preview
 rustup target add x86_64-unknown-none
 ```
 
-### [GRUB](https://www.gnu.org/software/grub/) Bootloader
+### GRUB Bootloader
 
 MikuOS uses [GRUB](https://www.gnu.org/software/grub/) with a **Multiboot2** header.
 
@@ -526,7 +483,7 @@ sync
 
 ## Ext2 Commands
 
-> Version-specific commands. Use [[Unified Ext Commands](https://github.com/altushkaso2/miku-os/wiki/Home/_edit#unified-ext-commands)](#unified-ext-commands) for day-to-day work.
+> Version-specific commands. Use [Unified Ext Commands](#unified-ext-commands) for day-to-day work.
 > Always run `ext2mount` before any `ext2*` command.
 
 | Command | Syntax | Description |
