@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/altushkaso2/miku-os/main/docs/miku.png" width="220" alt="Miku Logo">
+<img src="https://raw.githubusercontent.com/alunwrd/miku-os/main/docs/miku.png" width="220" alt="Miku Logo">
 
 # MikuOS Wiki
 
 **An experimental OS written in Rust.**
 
-![Version](https://img.shields.io/badge/version-0.1.5-57c5bb?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.2.0-57c5bb?style=for-the-badge)
 ![Language](https://img.shields.io/badge/language-Rust-orange?style=for-the-badge&logo=rust)
 ![Arch](https://img.shields.io/badge/arch-x86--64-blueviolet?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)
@@ -38,7 +38,10 @@
 | [Memory Management](#memory-management) | PMM, VMM, swap internals |
 | [Scheduler](#scheduler) | Preemptive multitasking internals |
 | [Syscall Interface](#syscall-interface) | Kernel syscall ABI |
-| [libmiku.so](#libmikuso-standard-library) | Standard library: 12 modules, 79 functions |
+| [libmiku.so](#libmikuso-standard-library) | Standard library: 63 modules, 962 functions |
+| [Network Stack](#network-stack) | Drivers, protocols, TLS 1.2 / 1.3 |
+| [ELF Loader](#elf-loader-and-dynamic-linking) | ELF parsing, dynamic linking, ld-miku |
+| [mikuD Init](#mikud-init-daemon) | systemd-like service supervisor (PID 1) |
 | [Userspace SDK](#userspace-sdk) | Rust/C SDK for building userspace programs |
 | [Color Macros](#color-macros) | Developer output macros |
 | [Serial Output Tags](#serial-output-tags) | Boot log tag reference |
@@ -107,7 +110,7 @@ cargo run
 The builder will:
 
 1. Compile `ld-miku.so` (dynamic linker)
-2. Compile `libmiku.so` (standard library, 79 functions)
+2. Compile `libmiku.so` (standard library, 962 functions across 63 modules)
 3. Compile the kernel (`cargo build`) targeting `x86_64-unknown-none`
 4. Assemble a bootable ISO with GRUB
 5. Ask for disk image sizes (first run only)
@@ -719,7 +722,7 @@ MikuOS uses a bitmap-based frame allocator supporting up to 4M frames (16 GB RAM
 |---|---|
 | Pool size | 64 frames (256 KB) |
 | Refill source | Normal PMM |
-| Refill trigger | Timer ISR every 250 Hz |
+| Refill trigger | Timer ISR at 250 Hz (every 4 ms) |
 
 ```
 alloc_frame()           - normal alloc from PMM bitmap
@@ -859,8 +862,37 @@ Implemented via `SYSCALL/SYSRET` (MSR-based). Uses `swapgs` for kernel stack swi
 | `13` | `sys_seek` | fd, offset | Set read offset for a file descriptor |
 | `14` | `sys_fsize` | fd | Return file size in bytes |
 | `15` | `sys_map_lib` | name_ptr, name_len | Map a shared library into process address space |
-| `16` | `sys_sleep` | ticks | Sleep for N ticks (~10ms/tick) |
+| `16` | `sys_sleep` | ticks | Sleep for N ticks (~4ms/tick at 250 Hz) |
 | `17` | `sys_uptime` | | Return ticks since boot |
+| `18` | `sys_stat` | path, buf | Get file metadata by path |
+| `19` | `sys_fstat` | fd, buf | Get file metadata by fd |
+| `20` | `sys_mkdir` | path, mode | Create directory |
+| `21` | `sys_rmdir` | path | Remove empty directory |
+| `22` | `sys_unlink` | path | Remove file |
+| `23` | `sys_readdir` | fd, buf, len | Read directory entries |
+| `24` | `sys_rename` | old, new | Rename file / directory |
+| `25` | `sys_link` | old, new | Create hard link |
+| `26` | `sys_chmod` | path, mode | Change permissions |
+| `27` | `sys_chown` | path, uid, gid | Change ownership |
+| `28` | `sys_dup` | fd | Duplicate file descriptor |
+| `29` | `sys_dup2` | oldfd, newfd | Duplicate to specific fd |
+| `30` | `sys_truncate` | fd, len | Truncate file to length |
+| `31` | `sys_write_file` | path, buf, len | Write whole file contents |
+| `32` | `sys_symlink` | target, link | Create symbolic link |
+| `33` | `sys_readlink` | path, buf, len | Read symlink target |
+| `34` | `sys_pipe` | fds[2] | Create pipe (read/write fds) |
+| `35` | `sys_chdir` | path | Change current directory |
+| `36` | `sys_statfs` | path, buf | Filesystem statistics |
+| `37` | `sys_fallocate` | fd, off, len | Preallocate file space |
+| `38` | `sys_getxattr` | path, name, buf, len | Read extended attribute |
+| `39` | `sys_setxattr` | path, name, val, len | Write extended attribute |
+| `40` | `sys_utimensat` | fd, path, times | Set file timestamps |
+| `41` | `sys_fsync` | fd | Flush file to disk |
+| `42` | `sys_punch_hole` | fd, off, len | Punch hole in file |
+| `43` | `sys_fork` | | Fork current process |
+| `44` | `sys_wait4` | pid, status, opts | Wait for child process |
+| `45` | `sys_kill` | pid, sig | Send signal to process |
+| `46` | `sys_exec` | path, argv, envp | Execute ELF binary |
 
 FD table is managed per-process (`BTreeMap<pid, ProcessFds>`).
 
@@ -868,40 +900,45 @@ FD table is managed per-process (`BTreeMap<pid, ProcessFds>`).
 
 ## libmiku.so (Standard Library)
 
-libmiku is a C-compatible standard library for MikuOS userspace programs. Written in Rust, 12 modules, 79 exported functions. Embedded in the kernel via `include_bytes!`, loaded dynamically by `ld-miku`.
+libmiku is a C-compatible standard library for MikuOS userspace programs. Written in Rust, 63 modules, 962 exported functions covering I/O, data structures, cryptography, parsing, and a full POSIX libc compatibility layer (stdio, stdlib, string.h). Embedded in the kernel via `include_bytes!`, loaded dynamically by `ld-miku`.
 
-### Module Structure
+### Module Categories
 
-```
-src/lib/libmiku/
-├── lib.rs       module declarations, entry, panic handler
-├── sys.rs       syscall primitives (sc0..sc4), constants
-├── proc.rs      exit, getpid, brk, mmap, munmap, tls
-├── io.rs        write, read, print, println, readline
-├── mem.rs       memset, memcpy, memmove, memcmp, bzero
-├── num.rs       itoa, utoa, atoi, print_int, print_hex
-├── string.rs    strlen, strcmp, strcpy, strtok, strtol...
-├── heap.rs      malloc, free, realloc, calloc
-├── file.rs      open, close, seek, fsize, read_file
-├── time.rs      sleep, sleep_ms, uptime, uptime_ms
-├── util.rs      abs, min, max, rand, assert, panic
-└── fmt.rs       printf, snprintf (asm trampolines)
-```
+| Category | Modules |
+|---|---|
+| **Data Structures** | vec, list, hashmap, treemap, trie, queue, ringbuf, ringbuf2, heap_queue, bitset, channel |
+| **Strings** | string, strbuf, ctype, utf8, format, regex, glob |
+| **I/O** | io, bufio, stdio, file, dir, path |
+| **Numbers / Math** | num, math, random, convert, endian, bitops |
+| **Encoding** | base64, hex, json, csv, ini, lz |
+| **Crypto / Hash** | sha256, checksum, hash, uuid |
+| **System** | sys, proc, signal, env, errno, args, getopt |
+| **Concurrency** | sync, channel, event, timer |
+| **Time** | time, datetime |
+| **Memory** | mem, heap, arena, pool, slab |
+| **Logging / Testing** | log, test, panic |
+| **Sorting** | sort |
+| **libc compat** | libc (fopen/fclose/fread/fwrite/fprintf/fgets/fputs etc., 151 functions) |
 
-### Function Summary (79 total)
+> The previous `util` module was split into `math` (abs/min/max/clamp/isqrt/div_ceil/is_prime), `random` (srand/rand/rand_range/rand_bytes), and `panic` (assert_fail/panic/assert_eq/assert_not_null). Calls like `miku_abs` / `miku_rand_range` remain ABI-compatible.
 
-| Module | Functions |
+### Core Function Reference
+
+| Module | Key Functions |
 |---|---|
 | **io** | write, read, print, println, puts, putchar, getchar, readline, getline |
 | **string** | strlen, strcmp, strncmp, strcpy, strncpy, strcat, strncat, strchr, strrchr, strstr, strdup, toupper, tolower, isdigit, isalpha, isalnum, isspace, strtok, strpbrk, strspn, strcspn, strtol, strtoul, strlcpy, strlcat |
 | **num** | itoa, utoa, atoi, print_int, print_hex |
-| **mem** | memset, memcpy, memmove, memcmp, bzero |
+| **math** | abs, min, max, clamp, isqrt, div_ceil, is_prime |
+| **random** | srand, rand, rand_range, rand_bytes |
+| **mem** | memset, memcpy, memmove, memcmp, bzero, memchr, memrchr, memmem |
 | **heap** | malloc, free, realloc, calloc |
 | **fmt** | printf, snprintf (supports %s %d %u %x %c %p %%) |
 | **file** | open, open_cstr, close, seek, fsize, read_file |
-| **time** | sleep, sleep_ms, uptime, uptime_ms |
+| **time** | sleep (~4 ms/tick), sleep_ms, uptime, uptime_ms |
 | **proc** | exit, getpid, getcwd, brk, mmap, munmap, mprotect, set_tls, get_tls, map_lib |
-| **util** | abs, min, max, clamp, swap, srand, rand, rand_range, assert_fail, panic |
+| **panic** | assert_fail, panic, assert_eq, assert_not_null |
+| **libc** | fopen, fclose, fread, fwrite, fprintf, fgets, fputs, ... (151 fns) |
 
 ### Heap Implementation
 
@@ -928,7 +965,7 @@ src/lib/userspace/
 └── src/
     ├── miku.rs             extern bindings + safe Rust wrappers
     ├── hello.rs            Hello World example
-    └── test_full.rs        71 tests
+    └── test_full.rs        1617 tests
 ```
 
 ### Rust Program Template
@@ -957,7 +994,7 @@ Entry point is `_start_main` (not `_start`). `miku.rs` defines an asm trampoline
 ```bash
 cd src/lib/userspace
 ./build.sh hello          # build + copy to data.img
-./build.sh test_full      # test suite (71 tests)
+./build.sh test_full      # test suite (1617 tests)
 ./build.sh                # all binaries
 ```
 
@@ -987,7 +1024,186 @@ e2ls ~/miku-os/miku-os/data.img:/
 
 ### Full ABI Documentation
 
-See [MIKUOS_ABI.md](docs/MIKUOS_ABI.md) for complete syscall ABI, all 79 function signatures, examples, and troubleshooting.
+See [MIKUOS_ABI.md](docs/MIKUOS_ABI.md) for the complete syscall ABI, all 962 function signatures, examples, and troubleshooting.
+
+---
+
+## Network Stack
+
+### Network Card Drivers
+
+| Driver | Chip |
+|---|---|
+| **Intel E1000** | 82540EM, 82545EM, 82574L, 82579LM, I217 |
+| **Realtek RTL8139** | RTL8139 |
+| **Realtek RTL8168** | RTL8168, RTL8169 |
+| **VirtIO Net** | QEMU/KVM virtual network card |
+
+### Protocols
+
+| Layer | Protocols |
+|---|---|
+| **L2** | Ethernet, ARP (with cache table, header validation) |
+| **L3** | IPv4, ICMP |
+| **L4** | UDP, TCP (listener + client, state machine, retransmits) |
+| **Application** | DHCP, DNS, NTP, HTTP/1.1, HTTP/2 (HPACK), Ping, Traceroute |
+| **Security** | TLS 1.2 / 1.3 (ECDHE + RSA + AES-GCM, constant-time) |
+
+### TLS 1.2 / 1.3 Implementation
+
+- ECDH: P-256 ECDHE key exchange (`tls_ecdh.rs`), constant-time Montgomery-style scalar multiplication (always-double-always-add + `cmov`)
+- RSA: ASN.1/DER certificate parsing, PKCS#1 v1.5 padding (`tls_rsa.rs`), RDRAND-sourced padding bytes
+- BigNum: custom big number implementation for RSA 2048-bit (`tls_bignum.rs`)
+- AES-GCM: authenticated symmetric encryption (`tls_gcm.rs`)
+- SHA-256, HMAC, HKDF: hashing and key derivation (`tls_crypto.rs`)
+- Handshake: ClientHello -> ServerHello -> Certificate -> [ECDHE] -> Finished (client + server Finished verify_data checked)
+- HTTP/2: RFC 7540 framing and RFC 7541 HPACK with correct Appendix B Huffman table (`http2.rs`)
+
+### Security Hardening
+
+| Concern | Mitigation |
+|---|---|
+| **RNG** | RDRAND-based CSPRNG for ClientHello random, CBC IV, ECDH private key, RSA padding (`random::random_u64`) |
+| **Timing (Lucky13)** | Constant-time MAC compare via OR-accumulator byte diff |
+| **Padding oracle** | Full RFC 5246 padding check - all pad bytes verified, not just the last |
+| **ECDH timing leak** | `fe_cmov` / `jac_cmov` XOR-mask constant-time field / point select |
+| **Server impersonation** | TLS 1.2 server Finished `verify_data = PRF(master, "server finished", hs_hash)` checked constant-time |
+| **PKCS#1 padding** | RDRAND-sourced non-zero padding bytes (rejection loop) |
+| **ARP spoofing** | hw_type / proto_type / hlen / plen checks before accepting ARP-IPv4 entries |
+
+---
+
+## ELF Loader and Dynamic Linking
+
+### ELF Loader
+
+| Feature | Description |
+|---|---|
+| **Formats** | ET_EXEC (static), ET_DYN (PIE) |
+| **Segments** | PT_LOAD, PT_INTERP, PT_DYNAMIC, PT_TLS, PT_GNU_RELRO, PT_GNU_STACK |
+| **Relocations** | R_X86_64_RELATIVE, R_X86_64_JUMP_SLOT, R_X86_64_GLOB_DAT, R_X86_64_64 |
+| **Security** | W^X enforcement (W+X segments rejected), RELRO |
+| **ASLR** | 20-bit entropy for PIE binaries (RDRAND + TSC fallback) |
+| **Stack** | SysV ABI compliant: argc, argv, envp, auxv (16-byte aligned) |
+| **TLS** | Thread Local Storage (via FS.base register) |
+
+### ld-miku (Dynamic Linker)
+
+`ld-miku` is the ELF dynamic linker for MikuOS. Written in Rust in `#![no_std]`, compiled as a static PIE binary.
+
+```
+1. Kernel loads ELF -> detects PT_INTERP
+2. ld-miku.so mapped from INCLUDE_BYTES into memory
+3. ld-miku starts -> parses auxv (AT_PHDR/AT_ENTRY)
+4. Identifies required libraries from DT_NEEDED
+5. Maps shared libraries via SYS_MAP_LIB syscall
+6. Applies PLT/GOT relocations
+7. Exports symbols to global table
+8. Executes DT_INIT / DT_INIT_ARRAY
+9. Jumps to executable entry point
+```
+
+Features:
+- Global symbol table (up to 1024 symbols)
+- Weak symbol resolution
+- Recursive dependency loading (up to 16 libraries)
+- R_X86_64_COPY relocation support
+- DT_HASH / DT_GNU_HASH for accurate symbol counting
+
+### Shared Libraries (solib)
+
+| Parameter | Value |
+|---|---|
+| **Max cached** | 32 libraries |
+| **Search paths** | /lib, /usr/lib |
+| **Page mapping** | All segments copied per-process |
+| **OOM protection** | parse_and_prepare aborts on OOM without caching broken data |
+
+`libmiku.so` is embedded in the kernel via `include_bytes!` and registered in the cache at boot via `solib::preload`.
+
+---
+
+## mikuD Init Daemon
+
+mikuD is the init daemon (PID 1) - a full systemd-like service supervisor with Unix-style boundaries. It manages service lifecycle, dependency resolution, targets (runlevels), watchdog, notifications, socket activation, timers, ELF binary execution (ExecStart), and graceful shutdown with global timeout.
+
+### Targets (Runlevels)
+
+| Target | Value | Description |
+|---|---|---|
+| **SysInit** | 0 | System initialization |
+| **MultiUser** | 1 | Multi-user mode (default) |
+| **Graphical** | 2 | Graphical mode |
+| **Rescue** | 3 | Rescue / single-user mode |
+
+### Service Types and Restart Policies
+
+| Type | Description |
+|---|---|
+| **Simple** | Long-running service (default) |
+| **Oneshot** | Execute once, then mark completed |
+| **Notify** | Service reports readiness via `notify_ready()` |
+| **Forking** | Service forks child process |
+
+| Restart policy | Behavior |
+|---|---|
+| **Always** / **Never** | Always restart / never restart |
+| **OnFailure** / **OnSuccess** | Only non-zero / only zero exit code |
+| **OnAbnormal** | Restart on signal or non-zero exit |
+
+### Features
+
+| Feature | Details |
+|---|---|
+| **ExecStart** | Launch ELF binaries from disk as services |
+| **Watchdog** | Service must ping within timeout or gets restarted |
+| **Notify** | sd_notify analog - service signals readiness |
+| **Conditions** | ConditionPathExists, ConditionServiceActive, ConditionTargetActive |
+| **Masking** | Completely prevent a service from starting |
+| **Critical** | Protected services cannot be stopped by user |
+| **Burst protection** | Max 5 restarts per 10 sec window |
+| **Graceful shutdown** | Stop non-critical first, then critical, 30 sec global timeout |
+| **Journal** | 128-entry ring buffer with severity levels (info/notice/warning/critical) |
+| **Timers** | Interval / Oneshot / Realtime (max 16) |
+| **Socket activation** | Stream (TCP) and Dgram (UDP), max 16 sockets |
+
+### Unit File Example (`/etc/mikud/*.service`)
+
+```ini
+[Unit]
+Description=My service
+After=kbd network
+Wants=logging
+ConditionPathExists=/etc/config
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/myservice
+Restart=always
+WatchdogSec=100
+
+[Install]
+WantedBy=multi-user
+```
+
+### `sv` Shell Commands
+
+| Command | Description |
+|---|---|
+| `sv list` | List all services with state, PID, restarts |
+| `sv status <name>` | Detailed status + journal entries |
+| `sv start/stop/restart <name>` | Service lifecycle |
+| `sv reload <name>` | Send SIGHUP for config reload |
+| `sv enable/disable <name>` | Enable/disable service |
+| `sv mask/unmask <name>` | Prevent/allow service startup |
+| `sv force-stop <name>` | Force kill (even critical services) |
+| `sv journal [name]` | Show event log (last 20 or per service) |
+| `sv target [name]` | Show or set active target |
+| `sv analyze` | Boot timing analysis |
+| `sv tree/rdeps <name>` | Dependency visualization |
+| `sv cat <name>` | Show service unit config |
+| `sv load <path>` / `sv scan` | Load / scan unit files |
+| `sv timer list/start/stop` | Control timer units |
 
 ---
 
@@ -1038,6 +1254,6 @@ See [MIKUOS_ABI.md](docs/MIKUOS_ABI.md) for complete syscall ABI, all 79 functio
 
 <div align="center">
 
-*MikuOS v0.1.5 - Built with love in Rust*
+*MikuOS v0.2.0 - Built with love in Rust*
 
 </div>
