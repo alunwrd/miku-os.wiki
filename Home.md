@@ -6,7 +6,7 @@
 
 **An experimental OS written in Rust.**
 
-![Version](https://img.shields.io/badge/version-0.2.0-57c5bb?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.2.4--rc-57c5bb?style=for-the-badge)
 ![Language](https://img.shields.io/badge/language-Rust-orange?style=for-the-badge&logo=rust)
 ![Arch](https://img.shields.io/badge/arch-x86--64-blueviolet?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)
@@ -24,6 +24,7 @@
 | [GPT Partitioning](#gpt-partitioning) | Creating and managing GPT partition tables |
 | [Formatting](#formatting) | Formatting partitions with ext2/ext3/ext4 |
 | [Swap](#swap) | Setting up and using swap |
+| [Storage & Block Layer](#storage--block-layer) | Block devices, buffer cache, blkstat, AHCI/NVMe/virtio-blk |
 | [Mounting Filesystems](#mounting-filesystems) | Mounting disks, multi-mount slots, switching |
 | [Unified Ext Commands](#unified-ext-commands) | Auto-version ext commands (recommended) |
 | [VFS Commands](#vfs-commands) | Core filesystem navigation and file operations |
@@ -38,11 +39,12 @@
 | [Memory Management](#memory-management) | PMM, VMM, swap internals |
 | [Scheduler](#scheduler) | Preemptive multitasking internals |
 | [Syscall Interface](#syscall-interface) | Kernel syscall ABI |
-| [libmiku.so](#libmikuso-standard-library) | Standard library: 63 modules, 962 functions |
+| [libmiku.so](#libmikuso-standard-library) | Standard library: 63 modules, 956 functions |
 | [Network Stack](#network-stack) | Drivers, protocols, TLS 1.2 / 1.3 |
 | [ELF Loader](#elf-loader-and-dynamic-linking) | ELF parsing, dynamic linking, ld-miku |
 | [mikuD Init](#mikud-init-daemon) | systemd-like service supervisor (PID 1) |
 | [Userspace SDK](#userspace-sdk) | Rust/C SDK for building userspace programs |
+| [NVIDIA GPU](#nvidia-gpu-commands) | GPU probe, Falcon engines, GSP-RM pipeline |
 | [Color Macros](#color-macros) | Developer output macros |
 | [Serial Output Tags](#serial-output-tags) | Boot log tag reference |
 
@@ -110,7 +112,7 @@ cargo run
 The builder will:
 
 1. Compile `ld-miku.so` (dynamic linker)
-2. Compile `libmiku.so` (standard library, 962 functions across 63 modules)
+2. Compile `libmiku.so` (standard library, 956 functions across 63 modules)
 3. Compile the kernel (`cargo build`) targeting `x86_64-unknown-none`
 4. Assemble a bootable ISO with GRUB
 5. Ask for disk image sizes (first run only)
@@ -135,6 +137,20 @@ qemu-system-x86_64 \
     -drive file=disk.img,format=raw,if=ide,index=1 \
     -m 128M -serial stdio -no-reboot \
     -net nic,model=e1000 -net user
+
+# With AHCI (SATA), NVMe and virtio-blk disks - probed at boot,
+# they appear as block devices 4-7 (see blkstat)
+qemu-system-x86_64 \
+    -cdrom miku-os.iso \
+    -drive file=disk.img,format=raw,if=ide,index=1 \
+    -device ahci,id=ahci0 \
+    -drive file=sata.img,format=raw,if=none,id=sata0 \
+    -device ide-hd,drive=sata0,bus=ahci0.0 \
+    -drive file=nvme.img,format=raw,if=none,id=nvme0 \
+    -device nvme,drive=nvme0,serial=miku001 \
+    -drive file=vblk.img,format=raw,if=none,id=vblk0 \
+    -device virtio-blk-pci,drive=vblk0,disable-modern=on \
+    -m 2G -serial stdio -no-reboot
 ```
 
 > `-serial stdio` shows kernel boot logs: `[kern]`, `[int]`, `[ext3]`, `[net]`, `[heap]`, `[swap]`, etc.
@@ -201,6 +217,8 @@ Disk Setup
 | **drive 3** | `data.img` | `ide.1, unit=1` | extra data (optional) |
 
 > Drive numbering: `ide.0 unit=0` = drive 0, `ide.0 unit=1` = drive 1, `ide.1 unit=0` = drive 2, `ide.1 unit=1` = drive 3.
+> PCI block devices (AHCI / NVMe / virtio-blk) are probed at boot and get ids **4-7**.
+> Every disk command (`gpt`, `mkfs.*`, `*mount`, `mkswap`, ...) accepts ids 0-7.
 
 ---
 
@@ -243,7 +261,7 @@ Disk size: 8388608 sectors (4096 MB)
 [ 2]  Linux FS      524322-6815777 3072 MB
 ```
 
-> Partition numbers start at **1**.
+> Partition numbers start at **1**. GPT uses full 64-bit LBA - disks larger than 2 TB are supported.
 
 ---
 
@@ -294,12 +312,70 @@ swapinfo
 | `swapon.auto` | `swapon.auto` | Scan all drives and activate swap automatically |
 | `swapoff` | `swapoff` | Deactivate swap |
 | `swapinfo` | `swapinfo` | Show swap usage: total / used / free pages |
+| `swaptest` | `swaptest` | Self-test: swap out 256 pages with patterns, swap back in, byte-verify |
 
 ### Notes
 
 - Swap data persists on disk. `mkswap` only needs to be run once.
 - After reboot just run `swapon 1 1` again.
 - `swapinfo` shows how many 4 KB pages are in use.
+
+---
+
+## Storage & Block Layer
+
+Every disk access in MikuOS goes through a Linux-style block layer with a
+shared buffer cache. Filesystems, GPT, swap and mkfs never touch a driver
+directly.
+
+```
+ext2/3/4 -> VFS -> buffer cache -> block layer -> ATA | AHCI | NVMe | virtio-blk
+```
+
+### Device IDs
+
+| ID | Backend |
+|---|---|
+| **0-3** | Legacy ATA slots (primary/secondary x master/slave) |
+| **4-7** | PCI devices probed at boot: AHCI ports, NVMe namespaces, virtio-blk |
+
+### blkstat
+
+`blkstat` is the one-stop view of the storage stack (lsblk + iostat):
+
+```bash
+blkstat
+# Block layer devices
+# blk1 [ata]:  'QEMU HARDDISK' 8388608 sectors (4096 MB) lba48=true ro=false
+#       io: read 284 KB, written 100 KB
+# blk4 [ahci]: 'QEMU HARDDISK' 524288 sectors (256 MB) lba48=true ro=false
+#       io: read 32 KB, written 1028 KB
+# bio queue: submitted=305 completed=305 errors=0
+# buffer cache: hits=282 misses=23 (92% hit rate), readaheads=8, dirty=0
+```
+
+### Buffer Cache
+
+| Parameter | Value |
+|---|---|
+| **Size** | 2 MiB: 512 x 4 KiB chunks, 8-way set-associative, per-set LRU |
+| **Reads** | Whole-chunk read-around; sequential misses pull a 32 KiB readahead window |
+| **Writes** | Write-back: data lands in RAM and the call returns |
+| **Barriers** | ext3 journal records, GPT tables and swap headers use an ordered write-through path |
+| **Flush** | `sync` / unmount drain dirty chunks in ascending-LBA order (elevator), then flush the device cache |
+| **bdflush** | Background mikuD service writes dirty chunks back every 2 seconds |
+
+> Data safety: `sync` returns only after everything is durable on disk.
+> The `dirty=` counter in `blkstat` shows how much data is still RAM-only.
+
+### Drivers
+
+| Driver | Hardware | Notes |
+|---|---|---|
+| **ATA** | Legacy IDE | PIO + bus-master DMA (64 KiB per command), LBA28/48, IDENTIFY, auto PIO fallback |
+| **AHCI** | SATA controllers (PCI 01.06) | Per-spec port bring-up, H2D FIS commands, polled completion |
+| **NVMe** | NVMe SSDs (PCI 01.08) | Admin + I/O queue pairs, PRP lists, phase-bit completion |
+| **virtio-blk** | QEMU/KVM paravirtual | Legacy virtio-pci, ring sized from the device, FLUSH feature |
 
 ---
 
@@ -892,15 +968,28 @@ Implemented via `SYSCALL/SYSRET` (MSR-based). Uses `swapgs` for kernel stack swi
 | `43` | `sys_fork` | | Fork current process |
 | `44` | `sys_wait4` | pid, status, opts | Wait for child process |
 | `45` | `sys_kill` | pid, sig | Send signal to process |
-| `46` | `sys_exec` | path, argv, envp | Execute ELF binary |
+| `46` | `sys_exec` | path, path_len, argv, argc | Execute ELF binary (no envp; see ABI doc) |
+| `47` | `sys_umask` | mask | Set file mode creation mask |
+| `48` | `sys_getuid` | | Get real user id |
+| `49` | `sys_getgid` | | Get real group id |
+| `50` | `sys_geteuid` | | Get effective user id |
+| `51` | `sys_getegid` | | Get effective group id |
+| `52` | `sys_setuid` | uid | Set user id |
+| `53` | `sys_setgid` | gid | Set group id |
+| `54` | `sys_seteuid` | uid | Set effective user id |
+| `55` | `sys_setegid` | gid | Set effective group id |
+| `56` | `sys_socket` | domain, type, proto | Create a socket (TCP/UDP) |
+| `57` | `sys_connect` | fd, ip, port | Connect a socket to a remote host |
+| `58` | `sys_send` | fd, buf, len, flags | Send data on a socket |
+| `59` | `sys_recv` | fd, buf, len, flags | Receive data from a socket |
 
-FD table is managed per-process (`BTreeMap<pid, ProcessFds>`).
+FD table is currently a single global table in `MikuVFS::fd_table`; per-process isolation is on the roadmap and will arrive together with per-process VFS contexts.
 
 ---
 
 ## libmiku.so (Standard Library)
 
-libmiku is a C-compatible standard library for MikuOS userspace programs. Written in Rust, 63 modules, 962 exported functions covering I/O, data structures, cryptography, parsing, and a full POSIX libc compatibility layer (stdio, stdlib, string.h). Embedded in the kernel via `include_bytes!`, loaded dynamically by `ld-miku`.
+libmiku is a C-compatible standard library for MikuOS userspace programs. Written in Rust, 63 modules, 956 exported functions covering I/O, data structures, cryptography, parsing, and a full POSIX libc compatibility layer (stdio, stdlib, string.h). Embedded in the kernel via `include_bytes!`, loaded dynamically by `ld-miku`.
 
 ### Module Categories
 
@@ -1024,7 +1113,7 @@ e2ls ~/miku-os/miku-os/data.img:/
 
 ### Full ABI Documentation
 
-See [MIKUOS_ABI.md](docs/MIKUOS_ABI.md) for the complete syscall ABI, all 962 function signatures, examples, and troubleshooting.
+See [MIKUOS_ABI.md](docs/MIKUOS_ABI.md) for the complete syscall ABI, all 956 function signatures, examples, and troubleshooting.
 
 ---
 
@@ -1046,6 +1135,12 @@ See [MIKUOS_ABI.md](docs/MIKUOS_ABI.md) for the complete syscall ABI, all 962 fu
 | **L2** | Ethernet, ARP (with cache table, header validation) |
 | **L3** | IPv4, ICMP |
 | **L4** | UDP, TCP (listener + client, state machine, retransmits) |
+
+### Socket API
+
+Userspace programs use BSD-style socket syscalls: `sys_socket` (56),
+`sys_connect` (57), `sys_send` (58), `sys_recv` (59) - see the
+[Syscall Interface](#syscall-interface) table.
 | **Application** | DHCP, DNS, NTP, HTTP/1.1, HTTP/2 (HPACK), Ping, Traceroute |
 | **Security** | TLS 1.2 / 1.3 (ECDHE + RSA + AES-GCM, constant-time) |
 
@@ -1207,6 +1302,32 @@ WantedBy=multi-user
 
 ---
 
+## NVIDIA GPU Commands
+
+> Native driver for GSP-era NVIDIA GPUs. The GTX 1650 family (TU116/TU117)
+> gets the full pipeline (embedded FWSEC/SEC2 firmware, Falcon engines,
+> DMA loopback, GSP-RM staging); every other Turing/Ampere/Ada card is
+> recognized and probed host-side. See README for driver internals.
+
+| Command | Description |
+|---|---|
+| `nvidia` / `nvidia info` | Show detected GPU: chip, VRAM, BARs, state |
+| `nvidia list` | List all detected NVIDIA GPUs |
+| `nvidia debug` | Dump key MMIO registers |
+| `nvidia firmware` | Firmware bundle status (`/lib/firmware` via fwload) |
+| `nvidia falcon` | Falcon engine liveness check |
+| `nvidia ungate` | Ungate engine clocks |
+| `nvidia temp` | GPU temperature |
+| `nvidia dma-test` | SEC2 DMEM DMA loopback self-test |
+| `nvidia acr` | ACR / WPR carveout info |
+| `nvidia gsp` | GSP processor state |
+| `nvidia gsp-rm` | GSP-RM offload pipeline status |
+| `nvidia gsp-rm-dryrun` | Stage GSP-RM boot without executing |
+| `nvidia gsp-rm-load` / `gsp-rm-boot` | Load / boot GSP-RM firmware |
+| `nvidia scan` | PMC device scan |
+
+---
+
 ## Color Macros
 
 | Macro | Color | RGB |
@@ -1254,6 +1375,6 @@ WantedBy=multi-user
 
 <div align="center">
 
-*MikuOS v0.2.0 - Built with love in Rust*
+*MikuOS v0.2.4-rc - Built with love in Rust*
 
 </div>
