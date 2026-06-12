@@ -6,7 +6,7 @@
 
 **An experimental OS written in Rust.**
 
-![Version](https://img.shields.io/badge/version-0.2.4--rc-57c5bb?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.2.6--rc-57c5bb?style=for-the-badge)
 ![Language](https://img.shields.io/badge/language-Rust-orange?style=for-the-badge&logo=rust)
 ![Arch](https://img.shields.io/badge/arch-x86--64-blueviolet?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)
@@ -24,7 +24,7 @@
 | [GPT Partitioning](#gpt-partitioning) | Creating and managing GPT partition tables |
 | [Formatting](#formatting) | Formatting partitions with ext2/ext3/ext4 |
 | [Swap](#swap) | Setting up and using swap |
-| [Storage & Block Layer](#storage--block-layer) | Block devices, buffer cache, blkstat, AHCI/NVMe/virtio-blk |
+| [Storage & Block Layer](#storage--block-layer) | Block devices, buffer cache, blkstat, AHCI/NVMe/virtio-blk, SMART health |
 | [Mounting Filesystems](#mounting-filesystems) | Mounting disks, multi-mount slots, switching |
 | [Unified Ext Commands](#unified-ext-commands) | Auto-version ext commands (recommended) |
 | [VFS Commands](#vfs-commands) | Core filesystem navigation and file operations |
@@ -348,18 +348,53 @@ blkstat
 # Block layer devices
 # blk1 [ata]:  'QEMU HARDDISK' 8388608 sectors (4096 MB) lba48=true ro=false
 #       io: read 284 KB, written 100 KB
+#       |- blk1p1 Linux Data 512 MB lba 2048..1050623 'boot'
+#       |- blk1p2 Linux Data 3072 MB lba 1050624..7342079 'root'
+#       |- blk1p3 Linux Swap 512 MB lba 7342080..8390655 'swap'
 # blk4 [ahci]: 'QEMU HARDDISK' 524288 sectors (256 MB) lba48=true ro=false
 #       io: read 32 KB, written 1028 KB
 # bio queue: submitted=305 completed=305 errors=0
 # buffer cache: hits=282 misses=23 (92% hit rate), readaheads=8, dirty=0
 ```
 
+Per-device lines include average I/O latency (`avg latency N us`); failed
+requests and transparent retries show up as an `errors:` line. Transient
+errors (timeout / device fault) are retried up to 2 times before being
+reported - sector I/O is idempotent, so re-issue is safe.
+
+If the drive has a GPT, `blkstat` automatically reads it and prints an
+inline lsblk-style partition tree below each device line.
+
+### SMART / Health
+
+`smart <drive>` queries the device health log (ATA SMART or NVMe Health
+Information log page) and prints a human-readable report:
+
+```bash
+smart 1
+#   SMART / health: blk1 'QEMU HARDDISK'
+#   overall status: HEALTHY
+#   temperature:    38 C
+#   wear used:      4%
+#   power-on hours: 2341
+#   lifetime read:  18432 MB
+#   lifetime write: 9216 MB
+```
+
+Fields that the device cannot report are omitted.
+
+| Backend | Source |
+|---|---|
+| **ATA** | SMART RETURN STATUS (command 0xB0/0xDA); reads LBA mid/high signature |
+| **NVMe** | Get Log Page, LID 0x02 (SMART / Health Information, 512 bytes) |
+| **virtio-blk** | No health data (paravirtual device) |
+
 ### Buffer Cache
 
 | Parameter | Value |
 |---|---|
 | **Size** | 2 MiB: 512 x 4 KiB chunks, 8-way set-associative, per-set LRU |
-| **Reads** | Whole-chunk read-around; sequential misses pull a 32 KiB readahead window |
+| **Reads** | Whole-chunk read-around; adaptive readahead ramps 32 KiB -> 64 KiB on sustained sequential streams |
 | **Writes** | Write-back: data lands in RAM and the call returns |
 | **Barriers** | ext3 journal records, GPT tables and swap headers use an ordered write-through path |
 | **Flush** | `sync` / unmount drain dirty chunks in ascending-LBA order (elevator), then flush the device cache |
@@ -372,9 +407,9 @@ blkstat
 
 | Driver | Hardware | Notes |
 |---|---|---|
-| **ATA** | Legacy IDE | PIO + bus-master DMA (64 KiB per command), LBA28/48, IDENTIFY, auto PIO fallback |
+| **ATA** | Legacy IDE | PIO + bus-master DMA (64 KiB per command), LBA28/48, IDENTIFY, SMART RETURN STATUS (health) |
 | **AHCI** | SATA controllers (PCI 01.06) | Per-spec port bring-up, H2D FIS commands, polled completion |
-| **NVMe** | NVMe SSDs (PCI 01.08) | Admin + I/O queue pairs, PRP lists, phase-bit completion |
+| **NVMe** | NVMe SSDs (PCI 01.08) | Admin + I/O queue pairs, PRP lists, phase-bit completion, health log page |
 | **virtio-blk** | QEMU/KVM paravirtual | Legacy virtio-pci, ring sized from the device, FLUSH feature |
 
 ---
@@ -716,6 +751,9 @@ ntp time.google.com
 | `cpuinfo` | `cat /proc/cpuinfo` | CPU architecture info |
 | `stat` | `cat /proc/stat` | System statistics |
 | `heap` | `cat /proc/heap` | Heap allocator detailed stats |
+| `diskstats` | `cat /proc/diskstats` | Per-device I/O stats |
+
+`/proc/diskstats` format: `blkN kind ios sectors_read sectors_written errors retries avg_latency_us`
 
 ---
 
@@ -1375,6 +1413,6 @@ WantedBy=multi-user
 
 <div align="center">
 
-*MikuOS v0.2.4-rc - Built with love in Rust*
+*MikuOS v0.2.6-rc - Built with love in Rust*
 
 </div>
