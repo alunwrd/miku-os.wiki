@@ -6,7 +6,7 @@
 
 **An experimental OS written in Rust.**
 
-![Version](https://img.shields.io/badge/version-0.2.6--rc-57c5bb?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.2.9--rc-57c5bb?style=for-the-badge)
 ![Language](https://img.shields.io/badge/language-Rust-orange?style=for-the-badge&logo=rust)
 ![Arch](https://img.shields.io/badge/arch-x86--64-blueviolet?style=for-the-badge)
 ![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)
@@ -234,6 +234,12 @@ MikuOS has a built-in GPT partition manager.
 | `gpt.init` | `gpt.init <drive>` | Initialize a new GPT on a drive (destroys all data) |
 | `gpt.add` | `gpt.add <drive> <type> <size_mb>` | Add a new partition |
 | `gpt.del` | `gpt.del <drive> <partition>` | Delete a partition |
+| `partprobe` | `partprobe [drive]` | Re-read the GPT and refresh `/dev/blkNpM` nodes without a reboot |
+
+> After `gpt.add` / `gpt.del`, the `/dev/blkNpM` nodes are stale until you
+> run `partprobe`. It re-reads the table, creates nodes for new partitions
+> and removes nodes for deleted ones (one held open is left in place). This
+> is MikuOS's `partprobe(8)` / `blockdev --rereadpt`.
 
 ### Partition Types
 
@@ -280,6 +286,10 @@ After partitioning, format each partition before use.
 | `mkswap` | `mkswap <drive> <partition>` | Format as swap |
 
 > If `partition` is omitted, the **entire drive** is formatted.
+
+> On discard-capable devices (SSD, NVMe, thin images) `mkfs.*` first
+> discards the whole target region, like real mkfs.ext4 - the old contents
+> are released instantly.
 
 ### Examples
 
@@ -365,6 +375,28 @@ reported - sector I/O is idempotent, so re-issue is safe.
 If the drive has a GPT, `blkstat` automatically reads it and prints an
 inline lsblk-style partition tree below each device line.
 
+### Device State (failfast)
+
+Every block device runs a small state machine modelled on the SCSI device
+states Linux keeps, so one dying disk cannot hang the whole system:
+
+| State | Meaning |
+|---|---|
+| **Online** | Healthy; normal operation |
+| **Degraded** | Has taken I/O errors recently but is still completing requests; a successful op returns it to Online |
+| **Offline** | Failed too many requests in a row (8 consecutive post-retry failures). Every further request **fails fast** - returns an error immediately instead of spinning through a full hardware timeout and its retries |
+
+`blkstat` flags a degraded or offline device, and `/proc/diskstats` carries
+the state as a trailing column. A device that recovers (or that you know is
+fine again) is brought back with `blkonline`:
+
+```bash
+blkonline 4
+# blk4: offline -> online, I/O will be retried
+```
+
+This is the same idea as `echo running > /sys/block/<dev>/device/state`.
+
 ### SMART / Health
 
 `smart <drive>` queries the device health log (ATA SMART or NVMe Health
@@ -389,6 +421,66 @@ Fields that the device cannot report are omitted.
 | **NVMe** | Get Log Page, LID 0x02 (SMART / Health Information, 512 bytes) |
 | **virtio-blk** | No health data (paravirtual device) |
 
+### Discard / TRIM
+
+`blkdiscard` tells the device a sector range no longer holds useful data,
+so SSDs can unmap it (and thin-provisioned/qcow2 backing files shrink):
+
+```bash
+blkdiscard 6              # discard the whole device
+blkdiscard 6 0 2048       # discard 2048 sectors starting at LBA 0
+# blk6: discarded 2048 sectors (1 MB) at lba 0
+```
+
+Cache chunks fully inside the discarded range are dropped first - dirty
+ones included, their data is dead by definition - so background writeback
+can never re-materialize discarded sectors. Devices without the capability
+report `discard=false` in `blkstat` and the command refuses politely.
+
+| Backend | Mechanism | Capability check |
+|---|---|---|
+| **ATA** | DATA SET MANAGEMENT / TRIM, range payload via bus-master DMA | IDENTIFY word 169 bit 0 |
+| **AHCI** | DATA SET MANAGEMENT / TRIM (8-byte range entries, 64 per block) | IDENTIFY word 169 bit 0 |
+| **NVMe** | Dataset Management, deallocate attribute | ONCS bit 2 (Identify Controller) |
+| **virtio-blk** | `VIRTIO_BLK_T_DISCARD` segments, capped at `max_discard_sectors` | `VIRTIO_BLK_F_DISCARD` feature |
+
+Discarded volume is accounted per device (`discarded N KB` in `blkstat`,
+its own column in `/proc/diskstats`).
+
+`fstrim` is the filesystem-aware variant - fstrim(8): it walks the block
+group bitmaps of the active mounted ext2/3/4 filesystem and discards every
+run of free blocks, so space freed by deleted files actually returns to
+the device. The filesystem is synced first, and the journal plus all
+metadata are skipped naturally (their blocks are marked allocated):
+
+```bash
+fstrim
+# blk4: 60 MB (15609 blocks) trimmed
+```
+
+`mkfs.ext2/3/4` also discard the whole target region before laying out the
+new filesystem (the same thing real mkfs.ext4 does), so reformatting a
+disk instantly releases its old contents on SSDs and thin images.
+
+### Write Zeroes
+
+`blkzero <drive> <lba> <count>` zeroes a sector range. Unlike discard,
+the range is guaranteed to read back as zeros afterwards. On NVMe and
+virtio-blk it uses the native Write Zeroes command (no data transfer over
+the bus); other backends get zero-filled writes. The chunk-aligned middle
+takes the fast path while unaligned edges go through the regular cached
+write, so the cache stays coherent:
+
+```bash
+blkzero 5 0 2048     # zero the first 1 MB of blk5
+```
+
+| Backend | Mechanism | Capability check |
+|---|---|---|
+| **NVMe** | Write Zeroes (opcode 0x08) | ONCS bit 3 |
+| **virtio-blk** | `VIRTIO_BLK_T_WRITE_ZEROES`, capped at `max_write_zeroes_sectors` | `VIRTIO_BLK_F_WRITE_ZEROES` |
+| **ATA / AHCI** | Zero-filled buffer writes (fallback) | always available |
+
 ### Buffer Cache
 
 | Parameter | Value |
@@ -397,20 +489,38 @@ Fields that the device cannot report are omitted.
 | **Reads** | Whole-chunk read-around; adaptive readahead ramps 32 KiB -> 64 KiB on sustained sequential streams |
 | **Writes** | Write-back: data lands in RAM and the call returns |
 | **Barriers** | ext3 journal records, GPT tables and swap headers use an ordered write-through path |
+| **FUA** | The journal commit block is written with Force Unit Access (NVMe FUA bit / ATA WRITE DMA FUA EXT), so it is on stable media before the journal advances - a crash can't leave a "committed" transaction that isn't durable. Backends without a FUA bit fall back to write-plus-flush |
 | **Flush** | `sync` / unmount drain dirty chunks in ascending-LBA order (elevator), then flush the device cache |
+| **Merging** | Adjacent dirty chunks coalesce into one driver command of up to 64 KiB during writeback (request merging; `write merges=` in `blkstat`) |
 | **bdflush** | Background mikuD service writes dirty chunks back every 2 seconds |
 
 > Data safety: `sync` returns only after everything is durable on disk.
 > The `dirty=` counter in `blkstat` shows how much data is still RAM-only.
 
+### Concurrency (blk-mq)
+
+The block layer dispatches I/O through `&self` driver methods with **no
+device-wide lock**, so multiple CPUs can have requests in flight on the
+same device at once - Linux's multi-queue block layer:
+
+| Backend | Parallelism |
+|---|---|
+| **NVMe** | True parallel: 4 independent I/O queue pairs, each with its own SQ/CQ/bounce/PRP and lock. Requests route to the current CPU's queue, so up to 4 CPUs submit and poll simultaneously |
+| **ATA / AHCI / virtio** | Single hardware queue, so they serialize on an internal driver lock (legacy ATA additionally shares the channel bus lock). The block layer no longer wraps them in a device-wide lock |
+
+All per-device accounting (`blkstat` counters, latency, failfast state) is
+atomic, so it stays correct under concurrent dispatch. Verified with the
+`nvmestress` command: N kernel threads hammer distinct NVMe regions at once
+and every write reads back intact.
+
 ### Drivers
 
 | Driver | Hardware | Notes |
 |---|---|---|
-| **ATA** | Legacy IDE | PIO + bus-master DMA (64 KiB per command), LBA28/48, IDENTIFY, SMART RETURN STATUS (health) |
-| **AHCI** | SATA controllers (PCI 01.06) | Per-spec port bring-up, H2D FIS commands, polled completion |
-| **NVMe** | NVMe SSDs (PCI 01.08) | Admin + I/O queue pairs, PRP lists, phase-bit completion, health log page |
-| **virtio-blk** | QEMU/KVM paravirtual | Legacy virtio-pci, ring sized from the device, FLUSH feature |
+| **ATA** | Legacy IDE | PIO + bus-master DMA (64 KiB per command), LBA28/48, IDENTIFY, SMART RETURN STATUS (health), TRIM |
+| **AHCI** | SATA controllers (PCI 01.06) | Per-spec port bring-up, H2D FIS commands, polled completion, TRIM |
+| **NVMe** | NVMe SSDs (PCI 01.08) | **Multi-queue (4 I/O queue pairs)**, per-CPU routing, per-queue locks for parallel I/O, PRP lists, phase-bit completion, health log page, DSM deallocate, FUA |
+| **virtio-blk** | QEMU/KVM paravirtual | Legacy virtio-pci, ring sized from the device, FLUSH + DISCARD features |
 
 ---
 
@@ -753,7 +863,7 @@ ntp time.google.com
 | `heap` | `cat /proc/heap` | Heap allocator detailed stats |
 | `diskstats` | `cat /proc/diskstats` | Per-device I/O stats |
 
-`/proc/diskstats` format: `blkN kind ios sectors_read sectors_written errors retries avg_latency_us`
+`/proc/diskstats` format: `blkN kind ios sectors_read sectors_written sectors_discarded errors retries avg_latency_us state`
 
 ---
 
@@ -768,12 +878,54 @@ ntp time.google.com
 | `/dev/random` | Returns pseudo-random bytes |
 | `/dev/urandom` | Returns pseudo-random bytes (non-blocking) |
 | `/dev/console` | Writes go to the framebuffer console |
+| `/dev/blkN` | Raw block device N (whole disk), byte-addressable |
+| `/dev/blkNpM` | Partition M of block device N (from the GPT) |
 
 ```bash
 cat /dev/zero
 cat /dev/random
 write /dev/null garbage
 ```
+
+### Raw Block Devices
+
+Every probed block device is exposed as `/dev/blkN` (major 8, minor
+`N * 16 + part`), with each used GPT partition as `/dev/blkNpM`. These are
+real byte-addressable nodes on top of the block layer - reads and writes
+go through the buffer cache, unaligned writes do read-modify-write on the
+edge sectors, and access is clamped to the disk or partition size:
+
+```bash
+ls /dev               # blk0 .. blk7, plus blkNpM per partition
+stat /dev/blk5        # Type: BlockDevice, Size: <bytes>
+write /dev/blk4 hi    # raw sector-0 write (RMW)
+```
+
+### dd
+
+`dd` copies blocks between any two VFS objects - regular/ext files,
+`/dev/zero`, and the raw `/dev/blkN` nodes - so it doubles as an
+image-writer and a sector-level backup tool:
+
+```bash
+dd if=/dev/zero of=/scratch bs=1K count=64        # 64 KiB of zeros
+dd if=/disk.img of=/dev/blk4 bs=4K conv=fsync     # flash an image to a disk
+dd if=/dev/blk4 of=/backup.img bs=4K count=256    # back up the first 1 MiB
+dd if=/dev/blk4 of=/p1.img skip=2048 count=4096   # copy a partition region
+```
+
+| Operand | Meaning |
+|---|---|
+| `if=` / `of=` | Input / output path (required) |
+| `bs=N` | Block size in bytes; accepts `K`/`M`/`G` suffixes (default 512) |
+| `count=N` | Copy at most N blocks (required for endless sources like `/dev/zero`) |
+| `skip=N` / `seek=N` | Skip N input blocks / seek N output blocks before copying |
+| `conv=notrunc` | Do not truncate the output file |
+| `conv=fsync` | Flush the output to disk before finishing (commits raw device writes) |
+
+> Writing to `/dev/blkN` needs the node to already exist (it is created at
+> boot per probed device). `dd of=/dev/blkN` does not create it, so a typo
+> in the device number fails as a read-only create rather than a write.
 
 ---
 
@@ -863,6 +1015,26 @@ free_frames(phys, n)    - return n frames to PMM
 | **Max VMAs** | 256 entries |
 | **MAP_FIXED** | Unmaps existing pages before mapping, removes overlapping VMAs |
 | **VMA validation** | Rollback on insert failure |
+| **Anonymous** | `sys_mmap` (syscall 3) maps zero-filled pages eagerly |
+| **File-backed** | `sys_mmap_file` (syscall 60) maps a file lazily: pages fault in from the file via the page-fault handler, no I/O until first touch |
+| **Writeback** | MAP_SHARED dirty pages flush back to the file on `munmap` and `msync` (syscall 61), using the PTE dirty bit to find what changed |
+| **Backing** | The VMA stores the vnode id (not the fd), so the mapping survives `close(fd)` |
+
+#### File-backed mmap flow
+
+```
+mmap_file(fd, off, len, MAP_SHARED)   register VMA{vnode, off, shared}, no pages mapped
+   |
+first read of a page  ->  #PF (not present)  ->  handle_file_fault:
+   alloc frame, read_at_vnode(vnode, file_off) into it, map it
+   |
+write through pointer  ->  CPU sets PTE dirty bit
+   |
+msync / munmap  ->  scan pages, dirty+shared -> write_at_vnode(vnode, file_off)
+```
+
+A tail page past EOF zero-fills, exactly like Linux. MAP_PRIVATE maps the
+same way but its dirtied pages are never written back (private copy).
 
 ### Swap
 
@@ -964,6 +1136,8 @@ Implemented via `SYSCALL/SYSRET` (MSR-based). Uses `swapgs` for kernel stack swi
 | `1` | `sys_write` | fd, buf_ptr, len | Write to stdout/stderr (fd 1/2), up to 65536 bytes |
 | `2` | `sys_read` | fd, buf_ptr, len | Read from stdin (fd 0) or open file descriptor |
 | `3` | `sys_mmap` | addr, len, prot, flags | Map anonymous memory pages |
+| `60` | `sys_mmap_file` | args_ptr | Map a file lazily (args struct: addr, len, prot, flags, fd, offset) |
+| `61` | `sys_msync` | addr, len | Flush a file mapping's dirty pages to disk |
 | `4` | `sys_munmap` | addr, len | Unmap previously mapped pages |
 | `5` | `sys_mprotect` | addr, len, prot | Change page protection flags |
 | `6` | `sys_brk` | addr | Set program break (heap end) |
@@ -1362,6 +1536,7 @@ WantedBy=multi-user
 | `nvidia gsp-rm` | GSP-RM offload pipeline status |
 | `nvidia gsp-rm-dryrun` | Stage GSP-RM boot without executing |
 | `nvidia gsp-rm-load` / `gsp-rm-boot` | Load / boot GSP-RM firmware |
+| `nvidia gsp-bootargs` / `bootargs` | Build + verify libos/rmargs/CMDQ-MSGQ boot args in sysmem (no Falcon kick) |
 | `nvidia scan` | PMC device scan |
 
 ---
@@ -1413,6 +1588,6 @@ WantedBy=multi-user
 
 <div align="center">
 
-*MikuOS v0.2.6-rc - Built with love in Rust*
+*MikuOS v0.2.9-rc - Built with love in Rust*
 
 </div>
